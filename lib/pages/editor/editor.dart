@@ -1010,8 +1010,33 @@ class EditorState extends State<Editor> {
     if (mounted) setState(() {});
   }
 
+  /// The page each picture or text box was on when its current drag started,
+  /// if the drag has already moved it to another page.
+  final _dragStartPageIndex = <Object, int>{};
+
+  /// Called on every step of a picture drag: moves the picture to the
+  /// next (or previous) page as soon as its centre crosses a page break.
+  void onDragImage(EditorImage image) {
+    final startIndex = image.pageIndex;
+    if (moveImageOverPageBreak(image) == null) return;
+    _noteDragPageChange(image, startIndex, image.pageIndex);
+  }
+
+  void _noteDragPageChange(Object item, int fromIndex, int toIndex) {
+    final startIndex = _dragStartPageIndex.putIfAbsent(item, () => fromIndex);
+    // Back where it started: nothing to remember.
+    if (startIndex == toIndex) _dragStartPageIndex.remove(item);
+  }
+
+  /// Like [onDragImage], for a text box.
+  void onDragTextBox(EditorTextBox textBox) {
+    final startIndex = textBox.pageIndex;
+    if (moveTextBoxOverPageBreak(textBox) == null) return;
+    _noteDragPageChange(textBox, startIndex, textBox.pageIndex);
+  }
+
   void onMoveImage(EditorImage image, Rect offset) {
-    final prevPageIndex = image.pageIndex;
+    final prevPageIndex = _dragStartPageIndex.remove(image) ?? image.pageIndex;
 
     // A pure move (not a resize) changes every edge by the same amount.
     final isMove = offset.left == offset.right && offset.top == offset.bottom;
@@ -1045,7 +1070,8 @@ class EditorState extends State<Editor> {
   /// Records a text box that was dragged or resized in select mode,
   /// moving it to another page if it was dropped over a page break.
   void onMoveTextBox(EditorTextBox textBox, Rect offset) {
-    final prevPageIndex = textBox.pageIndex;
+    final prevPageIndex =
+        _dragStartPageIndex.remove(textBox) ?? textBox.pageIndex;
 
     // A pure move (not a resize) changes every edge by the same amount.
     final isMove = offset.left == offset.right && offset.top == offset.bottom;
@@ -2207,6 +2233,8 @@ class EditorState extends State<Editor> {
       currentStroke: currentStroke,
       onTapPageForText: onTapPageForText,
       onMoveTextBox: onMoveTextBox,
+      onDragImage: onDragImage,
+      onDragTextBox: onDragTextBox,
       currentStrokeDetectedShape:
           currentTool is ShapePen && currentStroke != null
           ? ShapePen.detectedShape

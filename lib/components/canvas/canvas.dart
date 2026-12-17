@@ -29,6 +29,8 @@ class Canvas extends StatelessWidget {
     this.placeholder = false,
     this.onTapPageForText,
     this.onMoveTextBox,
+    this.onDragImage,
+    this.onDragTextBox,
   });
 
   final String path;
@@ -49,6 +51,8 @@ class Canvas extends StatelessWidget {
 
   final void Function(int pageIndex, Offset position)? onTapPageForText;
   final void Function(EditorTextBox textBox, Rect offset)? onMoveTextBox;
+  final void Function(EditorImage image)? onDragImage;
+  final void Function(EditorTextBox textBox)? onDragTextBox;
 
   OnyxStrokeStyle _getOnyxTool(Tool currentTool) {
     if (placeholder) return OnyxStrokeStyle.pen;
@@ -136,6 +140,8 @@ class Canvas extends StatelessWidget {
                       currentScale: currentScale,
                       onTapPageForText: onTapPageForText,
                       onMoveTextBox: onMoveTextBox,
+                      onDragImage: onDragImage,
+                      onDragTextBox: onDragTextBox,
                     ),
                   ),
                 )

@@ -33,6 +33,8 @@ class InnerCanvas extends StatefulWidget {
     required this.currentScale,
     this.onTapPageForText,
     this.onMoveTextBox,
+    this.onDragImage,
+    this.onDragTextBox,
   });
 
   final int pageIndex;
@@ -58,6 +60,10 @@ class InnerCanvas extends StatefulWidget {
 
   /// Called when a text box is dragged or resized in select mode.
   final void Function(EditorTextBox textBox, Rect offset)? onMoveTextBox;
+
+  /// Called on every step of a picture or text box drag in select mode.
+  final void Function(EditorImage image)? onDragImage;
+  final void Function(EditorTextBox textBox)? onDragTextBox;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -167,6 +173,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
                           page.images[i],
                         ) ??
                         false,
+                    onDrag: widget.onDragImage,
                   ),
                 for (final textBox in page.textBoxes)
                   CanvasTextBox(
@@ -181,6 +188,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
                         widget.currentSelection?.textBoxes.contains(textBox) ??
                         false,
                     onMove: widget.onMoveTextBox,
+                    onDrag: widget.onDragTextBox,
                   ),
               ],
             ),

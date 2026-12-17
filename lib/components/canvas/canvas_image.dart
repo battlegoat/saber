@@ -20,7 +20,14 @@ class CanvasImage extends StatefulHookWidget {
     this.isBackground = false,
     this.readOnly = false,
     this.selected = false,
-  }) : super(key: Key('CanvasImage$filePath/${image.id}'));
+    this.onDrag,
+  }) : super(
+         // While dragging, the editor may move the image to another page.
+         // A global key lets this widget (and the drag) follow it there.
+         key: onDrag != null
+             ? GlobalObjectKey(image)
+             : Key('CanvasImage$filePath/${image.id}'),
+       );
 
   /// The path to the note that this image is in.
   final String filePath;
@@ -31,6 +38,10 @@ class CanvasImage extends StatefulHookWidget {
   final bool isBackground;
   final bool readOnly;
   final bool selected;
+
+  /// Called on every step of a drag, after the image has moved,
+  /// so the editor can move it to another page while it is dragged.
+  final void Function(EditorImage image)? onDrag;
 
   /// When notified, all [CanvasImages] will have their [active] property set to false.
   static var activeListener = ChangeNotifier();
@@ -151,6 +162,7 @@ class _CanvasImageState extends State<CanvasImage> {
                           widget.image.dstRect.height,
                         );
                       });
+                      widget.onDrag?.call(widget.image);
                     }
                   : null,
               onPanEnd: active

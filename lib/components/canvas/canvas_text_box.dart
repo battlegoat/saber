@@ -27,7 +27,12 @@ class CanvasTextBox extends StatefulWidget {
     this.selectMode = false,
     this.selected = false,
     this.onMove,
-  }) : super(key: ObjectKey(textBox));
+    this.onDrag,
+  }) : super(
+         // While dragging, the editor may move the box to another page.
+         // A global key lets this widget (and the drag) follow it there.
+         key: onDrag != null ? GlobalObjectKey(textBox) : ObjectKey(textBox),
+       );
 
   final EditorTextBox textBox;
   final Size pageSize;
@@ -46,6 +51,10 @@ class CanvasTextBox extends StatefulWidget {
 
   /// Called when a drag or resize ends, with how far each edge moved.
   final void Function(EditorTextBox textBox, Rect offset)? onMove;
+
+  /// Called on every step of a drag, after the box has moved,
+  /// so the editor can move it to another page while it is dragged.
+  final void Function(EditorTextBox textBox)? onDrag;
 
   @override
   State<CanvasTextBox> createState() => _CanvasTextBoxState();
@@ -233,11 +242,14 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
                     onTap: () => active = !active,
                     onPanStart: isActive ? (_) => _onDragStart() : null,
                     onPanUpdate: isActive
-                        ? (details) => setState(() {
-                            textBox.rect = _clampToPage(
-                              textBox.rect.shift(details.delta),
-                            );
-                          })
+                        ? (details) {
+                            setState(() {
+                              textBox.rect = _clampToPage(
+                                textBox.rect.shift(details.delta),
+                              );
+                            });
+                            widget.onDrag?.call(textBox);
+                          }
                         : null,
                     onPanEnd: isActive ? (_) => _onDragEnd() : null,
                   ),
