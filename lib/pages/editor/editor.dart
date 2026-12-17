@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:collapsible/collapsible.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
@@ -56,6 +55,34 @@ import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
 class const _PhotoInfo(final Uint8List bytes, final String extension);
+
+/// Strokes, pictures and text boxes from one page,
+/// e.g. a selection or what was cut.
+class _SelectedItems {
+  new({
+    required this.pageIndex,
+    this.strokes = const [],
+    this.images = const [],
+    this.textBoxes = const [],
+  });
+
+  final int pageIndex;
+  final List<Stroke> strokes;
+  final List<EditorImage> images;
+  final List<EditorTextBox> textBoxes;
+
+  /// The smallest rectangle around all the items.
+  Rect get bounds {
+    Rect? bounds;
+    void add(Rect rect) => bounds = bounds?.expandToInclude(rect) ?? rect;
+    for (final stroke in strokes) {
+      add(stroke.lowQualityPath.getBounds());
+    }
+    images.map((image) => image.dstRect).forEach(add);
+    textBoxes.map((textBox) => textBox.rect).forEach(add);
+    return bounds ?? Rect.zero;
+  }
+}
 
 class Editor extends StatefulWidget {
   new({super.key, String? path, this.customTitle, this.pdfPath})
@@ -487,6 +514,10 @@ class EditorState extends State<Editor> {
         _restoreTextBox(historic.textBox);
         historic.textBox.quill.controller.redo();
 
+      case (final HistoricImageRotate historic):
+        historic.image.quarterTurns = historic.previousQuarterTurns;
+        historic.image.dstRect = historic.previousRect;
+
       case (final HistoricColorChange historic):
         for (final entry in historic.colorChanges.entries) {
           entry.key.color = entry.value.previous;
@@ -772,32 +803,28 @@ class EditorState extends State<Editor> {
     return true;
   }
 
-  /// Works out where [rect] belongs if it was dropped with its centre past
-  /// the bottom (or top) of page [pageIndex]: the next (or previous) page,
-  /// at the same place on screen.
-  ///
-  /// Returns null if it stays on its page.
-  ({int pageIndex, Offset topLeft})? _targetOverPageBreak(
-    Rect rect,
-    int pageIndex,
-  ) {
+  /// The page that a drag pointer at [globalPosition] has crossed into from
+  /// page [pageIndex], or null if it hasn't. Like a lasso selection, the
+  /// pointer must be more than [changePageThreshold] past the page's bottom
+  /// (or top).
+  int? _pageCrossedByPointer(int pageIndex, Offset globalPosition) {
     if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return null;
-    final oldPage = coreInfo.pages[pageIndex];
+    final page = coreInfo.pages[pageIndex];
+    final box = page.renderBox;
+    if (box == null || !box.attached) return null;
+    final y = box.globalToLocal(globalPosition).dy;
+    if (y > page.size.height + changePageThreshold) return pageIndex + 1;
+    if (y < -changePageThreshold && pageIndex > 0) return pageIndex - 1;
+    return null;
+  }
 
-    final centerY = rect.center.dy;
-    final int newIndex;
-    if (centerY > oldPage.size.height) {
-      newIndex = pageIndex + 1;
-    } else if (centerY < 0) {
-      newIndex = pageIndex - 1;
-    } else {
-      return null;
-    }
-    if (newIndex < 0) return null;
-
-    // Dragging past the last page makes a new one, like drawing there does.
-    createPage(newIndex);
-    final newPage = coreInfo.pages[newIndex];
+  /// Where [rect] on page [fromIndex] goes on page [toIndex] to stay in the
+  /// same place on screen, with at least 5% of it on the page, as
+  /// CanvasImage keeps it. Makes page [toIndex] if needed.
+  Offset _topLeftOnPage(Rect rect, int fromIndex, int toIndex) {
+    createPage(toIndex);
+    final oldPage = coreInfo.pages[fromIndex];
+    final newPage = coreInfo.pages[toIndex];
 
     final oldBox = oldPage.renderBox;
     final newBox = newPage.renderBox;
@@ -809,18 +836,17 @@ class EditorState extends State<Editor> {
       newTopLeft = newBox.globalToLocal(oldBox.localToGlobal(rect.topLeft));
     } else {
       // Not laid out yet: pages are stacked with a fixed gap between them.
-      final dy = newIndex > pageIndex
+      final dy = toIndex > fromIndex
           ? -(oldPage.size.height + Editor.gapBetweenPages)
           : newPage.size.height + Editor.gapBetweenPages;
       newTopLeft = rect.topLeft.translate(0, dy);
     }
 
-    // Keep at least 5% on the new page, as CanvasImage does.
     final fivePercent = min(
       newPage.size.width * 0.05,
       newPage.size.height * 0.05,
     );
-    newTopLeft = Offset(
+    return Offset(
       newTopLeft.dx
           .clamp(fivePercent - rect.width, newPage.size.width - fivePercent)
           .toDouble(),
@@ -828,47 +854,6 @@ class EditorState extends State<Editor> {
           .clamp(fivePercent - rect.height, newPage.size.height - fivePercent)
           .toDouble(),
     );
-    return (pageIndex: newIndex, topLeft: newTopLeft);
-  }
-
-  /// If [image] was dropped with its centre past the bottom (or top) of its
-  /// page, moves it to the next (or previous) page, keeping it in the same
-  /// place on screen.
-  ///
-  /// Returns how far [image.dstRect] shifted in page coordinates, so the
-  /// move can be recorded for undo, or null if the image stayed on its page.
-  Offset? moveImageOverPageBreak(EditorImage image) {
-    final oldIndex = image.pageIndex;
-    if (oldIndex < 0 || oldIndex >= coreInfo.pages.length) return null;
-    if (identical(coreInfo.pages[oldIndex].backgroundImage, image)) {
-      return null;
-    }
-
-    final target = _targetOverPageBreak(image.dstRect, oldIndex);
-    if (target == null) return null;
-
-    final shift = target.topLeft - image.dstRect.topLeft;
-    setState(() {
-      image.dstRect = target.topLeft & image.dstRect.size;
-      moveImageToPage(image, oldIndex, target.pageIndex);
-    });
-    removeExcessPages();
-    return shift;
-  }
-
-  /// Like [moveImageOverPageBreak], for a text box.
-  Offset? moveTextBoxOverPageBreak(EditorTextBox textBox) {
-    final oldIndex = textBox.pageIndex;
-    final target = _targetOverPageBreak(textBox.rect, oldIndex);
-    if (target == null) return null;
-
-    final shift = target.topLeft - textBox.rect.topLeft;
-    setState(() {
-      textBox.rect = target.topLeft & textBox.rect.size;
-      moveTextBoxToPage(textBox, oldIndex, target.pageIndex);
-    });
-    removeExcessPages();
-    return shift;
   }
 
   void selectionOffsetPage(Select select, int pageOffset) {
@@ -1014,12 +999,38 @@ class EditorState extends State<Editor> {
   /// if the drag has already moved it to another page.
   final _dragStartPageIndex = <Object, int>{};
 
-  /// Called on every step of a picture drag: moves the picture to the
-  /// next (or previous) page as soon as its centre crosses a page break.
-  void onDragImage(EditorImage image) {
-    final startIndex = image.pageIndex;
-    if (moveImageOverPageBreak(image) == null) return;
-    _noteDragPageChange(image, startIndex, image.pageIndex);
+  /// Called on every step of a picture drag, with the pointer's position:
+  /// moves the picture to the next (or previous) page as soon as the
+  /// pointer crosses onto it, like a lasso selection.
+  void onDragImage(EditorImage image, Offset globalPosition) {
+    final fromIndex = image.pageIndex;
+    if (fromIndex < 0 || fromIndex >= coreInfo.pages.length) return;
+    if (identical(coreInfo.pages[fromIndex].backgroundImage, image)) return;
+    final toIndex = _pageCrossedByPointer(fromIndex, globalPosition);
+    if (toIndex == null) return;
+
+    final topLeft = _topLeftOnPage(image.dstRect, fromIndex, toIndex);
+    setState(() {
+      image.dstRect = topLeft & image.dstRect.size;
+      moveImageToPage(image, fromIndex, toIndex);
+    });
+    removeExcessPages();
+    _noteDragPageChange(image, fromIndex, toIndex);
+  }
+
+  /// Like [onDragImage], for a text box.
+  void onDragTextBox(EditorTextBox textBox, Offset globalPosition) {
+    final fromIndex = textBox.pageIndex;
+    final toIndex = _pageCrossedByPointer(fromIndex, globalPosition);
+    if (toIndex == null) return;
+
+    final topLeft = _topLeftOnPage(textBox.rect, fromIndex, toIndex);
+    setState(() {
+      textBox.rect = topLeft & textBox.rect.size;
+      moveTextBoxToPage(textBox, fromIndex, toIndex);
+    });
+    removeExcessPages();
+    _noteDragPageChange(textBox, fromIndex, toIndex);
   }
 
   void _noteDragPageChange(Object item, int fromIndex, int toIndex) {
@@ -1028,22 +1039,9 @@ class EditorState extends State<Editor> {
     if (startIndex == toIndex) _dragStartPageIndex.remove(item);
   }
 
-  /// Like [onDragImage], for a text box.
-  void onDragTextBox(EditorTextBox textBox) {
-    final startIndex = textBox.pageIndex;
-    if (moveTextBoxOverPageBreak(textBox) == null) return;
-    _noteDragPageChange(textBox, startIndex, textBox.pageIndex);
-  }
-
   void onMoveImage(EditorImage image, Rect offset) {
+    // Dragging may have moved it to another page on the way.
     final prevPageIndex = _dragStartPageIndex.remove(image) ?? image.pageIndex;
-
-    // A pure move (not a resize) changes every edge by the same amount.
-    final isMove = offset.left == offset.right && offset.top == offset.bottom;
-    if (isMove) {
-      final shift = moveImageOverPageBreak(image);
-      if (shift != null) offset = offset.shift(shift);
-    }
 
     history.recordChange(
       HistoricMove(
@@ -1059,6 +1057,24 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
+  /// Turns [image] a quarter turn clockwise about its centre.
+  void onRotateImage(EditorImage image) {
+    final previousQuarterTurns = image.quarterTurns;
+    final previousRect = image.dstRect;
+    image.rotateClockwise();
+    history.recordChange(
+      HistoricImageRotate(
+        image: image,
+        previousQuarterTurns: previousQuarterTurns,
+        previousRect: previousRect,
+        quarterTurns: image.quarterTurns,
+        rect: image.dstRect,
+      ),
+    );
+    setState(() {});
+    autosaveAfterDelay();
+  }
+
   void onDeleteImage(EditorImage image) {
     history.recordChange(HistoricDelete(strokes: [], images: [image]));
     setState(() {
@@ -1070,15 +1086,9 @@ class EditorState extends State<Editor> {
   /// Records a text box that was dragged or resized in select mode,
   /// moving it to another page if it was dropped over a page break.
   void onMoveTextBox(EditorTextBox textBox, Rect offset) {
+    // Dragging may have moved it to another page on the way.
     final prevPageIndex =
         _dragStartPageIndex.remove(textBox) ?? textBox.pageIndex;
-
-    // A pure move (not a resize) changes every edge by the same amount.
-    final isMove = offset.left == offset.right && offset.top == offset.bottom;
-    if (isMove) {
-      final shift = moveTextBoxOverPageBreak(textBox);
-      if (shift != null) offset = offset.shift(shift);
-    }
 
     history.recordChange(
       HistoricMove(
@@ -1130,6 +1140,23 @@ class EditorState extends State<Editor> {
     // Focus once the box is on screen.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      textBox.quill.focusNode.requestFocus();
+      quillFocus.value = textBox.quill;
+    });
+  }
+
+  /// Switches to text mode and starts editing [textBox],
+  /// e.g. after it was double-tapped in select mode.
+  void editTextBox(EditorTextBox textBox) {
+    if (coreInfo.readOnly) return;
+    setState(() {
+      Select.currentSelect.unselect();
+      currentTool = Tool.textEditing;
+    });
+    // Focus once the box is editable.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      textBox.quill.controller.moveCursorToEnd();
       textBox.quill.focusNode.requestFocus();
       quillFocus.value = textBox.quill;
     });
@@ -1455,10 +1482,25 @@ class EditorState extends State<Editor> {
   /// Returns the number of photos picked.
   ///
   /// If [photoInfos] is provided, it will be used instead of the file picker.
-  Future<int> _pickPhotos([List<_PhotoInfo>? photoInfos]) async {
+  /// Adds pictures to the note, picking them with a file picker if
+  /// [photoInfos] isn't given.
+  ///
+  /// They go on the current page at its top left, or at [at] if given
+  /// (each one a little lower and to the right of the one before).
+  Future<int> _pickPhotos(
+    List<_PhotoInfo>? photoInfos, {
+    ({int pageIndex, Offset position})? at,
+  }) async {
     if (coreInfo.readOnly) return 0;
 
-    final currentPageIndex = this.currentPageIndex;
+    final currentPageIndex = at?.pageIndex ?? this.currentPageIndex;
+    var nextTopLeft = at?.position ?? Offset.zero;
+    Rect nextDstRect() {
+      // Width and height 0: the picture sets its own size when it loads.
+      final rect = Rect.fromLTWH(nextTopLeft.dx, nextTopLeft.dy, 0, 0);
+      if (at != null) nextTopLeft += const Offset(20, 20);
+      return rect;
+    }
 
     photoInfos ??= await _pickPhotosWithFilePicker();
     if (photoInfos.isEmpty) return 0;
@@ -1485,6 +1527,7 @@ class EditorState extends State<Editor> {
             onMiscChange: autosaveAfterDelay,
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
+            dstRect: nextDstRect(),
           ),
         );
       } else {
@@ -1500,6 +1543,7 @@ class EditorState extends State<Editor> {
             onMiscChange: autosaveAfterDelay,
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
+            dstRect: nextDstRect(),
           ),
         );
       }
@@ -1636,57 +1680,338 @@ class EditorState extends State<Editor> {
     return true;
   }
 
-  Future paste() async {
-    /// Maps image formats to their file extension.
-    const Map<SimpleFileFormat, String> formats = {
-      Formats.jpeg: '.jpeg',
-      Formats.png: '.png',
-      Formats.gif: '.gif',
-      Formats.tiff: '.tiff',
-      Formats.bmp: '.bmp',
-      Formats.ico: '.ico',
-      Formats.svg: '.svg',
-      Formats.webp: '.webp',
-    };
+  /// Clipboard formats a picture can be pasted from, best first,
+  /// with the file extension for each.
+  ///
+  /// On Windows, a copied bitmap (e.g. a screenshot) is offered as PNG.
+  static const Map<SimpleFileFormat, String> _pasteFormats = {
+    Formats.png: '.png',
+    Formats.jpeg: '.jpeg',
+    Formats.webp: '.webp',
+    Formats.gif: '.gif',
+    Formats.bmp: '.bmp',
+    Formats.tiff: '.tiff',
+    Formats.ico: '.ico',
+    Formats.svg: '.svg',
+  };
 
-    final reader = await SystemClipboard.instance?.read();
-    if (reader == null) return;
+  /// Extensions of image files that can be pasted after being copied
+  /// in a file manager.
+  static const _pasteFileExtensions = {
+    '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tif', '.tiff', //
+    '.ico', '.svg',
+  };
+
+  /// Pastes pictures from the clipboard (Ctrl+V or the toolbar button).
+  ///
+  /// Each copied item becomes at most one picture, even if the clipboard
+  /// offers it in several formats. Pictures go where the page was last
+  /// tapped or clicked, if that spot is still on screen.
+  Future<void> paste() async {
+    if (coreInfo.readOnly) return;
+    // A text box or text field being edited pastes text itself.
+    final editingText = _isTypingText();
+
+    ClipboardReader? reader;
+    try {
+      reader = await SystemClipboard.instance?.read();
+    } catch (e, st) {
+      log.warning('Failed to read the clipboard', e, st);
+    }
+
+    // Something cut with Ctrl+X, if nothing else was copied since
+    // (or there's no clipboard to check).
+    final cut = _cutItems;
+    if (cut != null &&
+        !editingText &&
+        (reader == null || await _clipboardStillHoldsCut(reader))) {
+      _pasteCutItems(cut);
+      return;
+    }
 
     final List<_PhotoInfo> photoInfos = [];
-    final List<ReadProgress> progresses = [];
-
-    for (final format in formats.keys) {
-      if (!reader.canProvide(format)) continue;
-      final progress = reader.getFile(format, (file) async {
-        final builder = BytesBuilder(copy: false);
-        await for (final chunk in file.getStream()) {
-          builder.add(chunk);
+    if (reader != null) {
+      try {
+        for (final item in reader.items) {
+          final photoInfo = await _readPastedPhoto(item);
+          if (photoInfo != null) photoInfos.add(photoInfo);
         }
-
-        final bytes = builder.takeBytes();
-        if (bytes.isEmpty) {
-          log.warning('Pasted empty file: $file (${formats[format]})');
-          return;
-        }
-
-        final String extension;
-        if (file.fileName != null) {
-          extension = file.fileName!.substring(file.fileName!.lastIndexOf('.'));
-        } else {
-          extension = formats[format]!;
-        }
-
-        photoInfos.add(_PhotoInfo(bytes, extension));
-      });
-      if (progress != null) progresses.add(progress);
+      } catch (e, st) {
+        log.warning('Failed to read pictures from the clipboard', e, st);
+      }
     }
 
-    while (progresses.isNotEmpty) {
-      progresses.removeWhere((progress) => progress.fraction.value == 1);
-      await Future.delayed(const Duration(milliseconds: 50));
+    if (photoInfos.isEmpty) {
+      if (!editingText && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.editor.toolbar.noPhotoToPaste)),
+        );
+      }
+      return;
     }
 
-    await _pickPhotos(photoInfos);
+    await _pickPhotos(photoInfos, at: _lastPageTapOnScreen());
+  }
+
+  /// What Ctrl+X last cut, for Ctrl+V to paste (as a copy, so it can be
+  /// pasted more than once).
+  _SelectedItems? _cutItems;
+
+  /// The text put on the system clipboard by the last cut, to tell
+  /// whether something else has been copied since.
+  String? _cutClipboardText;
+
+  static String _normalizeClipboardText(String text) =>
+      text.replaceAll('\r\n', '\n').trim();
+
+  Future<bool> _clipboardStillHoldsCut(ClipboardReader reader) async {
+    final expected = _cutClipboardText;
+    if (expected == null) return true; // the clipboard couldn't be written
+    try {
+      if (!reader.canProvide(Formats.plainText)) return false;
+      final text = await reader.readValue(Formats.plainText);
+      return text != null && _normalizeClipboardText(text) == expected;
+    } catch (e, st) {
+      log.warning('Failed to read text from the clipboard', e, st);
+      return true;
+    }
+  }
+
+  /// Whether the keyboard is busy with text (a text box or a text field),
+  /// so Delete, Backspace and Ctrl+X belong to it.
+  bool _isTypingText() {
+    if (_focusedTextBox() != null) return true;
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    return focusContext.widget is EditableText ||
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  /// The lasso selection, or else the active (tapped) picture or text box,
+  /// in select mode.
+  _SelectedItems? _selectedItems() {
+    if (currentTool is! Select) return null;
+    final select = Select.currentSelect;
+    if (select.doneSelecting && !select.selectResult.isEmpty) {
+      return _SelectedItems(
+        pageIndex: select.selectResult.pageIndex,
+        strokes: [...select.selectResult.strokes],
+        images: [...select.selectResult.images],
+        textBoxes: [...select.selectResult.textBoxes],
+      );
+    }
+
+    final active = CanvasImage.activeItem;
+    if (active is EditorImage &&
+        active.pageIndex >= 0 &&
+        active.pageIndex < coreInfo.pages.length &&
+        coreInfo.pages[active.pageIndex].images.contains(active)) {
+      return _SelectedItems(pageIndex: active.pageIndex, images: [active]);
+    }
+    if (active is EditorTextBox &&
+        active.pageIndex >= 0 &&
+        active.pageIndex < coreInfo.pages.length &&
+        coreInfo.pages[active.pageIndex].textBoxes.contains(active)) {
+      return _SelectedItems(pageIndex: active.pageIndex, textBoxes: [active]);
+    }
+    return null;
+  }
+
+  void _removeItems(_SelectedItems items) {
+    setState(() {
+      final page = coreInfo.pages[items.pageIndex];
+      items.strokes.forEach(page.strokes.remove);
+      items.images.forEach(page.images.remove);
+      items.textBoxes.forEach(page.textBoxes.remove);
+      Select.currentSelect.unselect();
+      CanvasImage.activeItem = null;
+      history.recordChange(
+        HistoricDelete(
+          strokes: items.strokes,
+          images: items.images,
+          textBoxes: items.textBoxes,
+        ),
+      );
+    });
+    removeExcessPages();
+    autosaveAfterDelay();
+  }
+
+  /// Delete or Backspace: deletes the selected picture, text box
+  /// or lasso selection.
+  void deleteSelected() {
+    if (coreInfo.readOnly || _isTypingText()) return;
+    final items = _selectedItems();
+    if (items == null) return;
+    _removeItems(items);
+  }
+
+  /// Ctrl+X: cuts the selected picture, text box or lasso selection,
+  /// to paste with Ctrl+V, e.g. on another page.
+  Future<void> cut() async {
+    if (coreInfo.readOnly || _isTypingText()) return;
+    final items = _selectedItems();
+    if (items == null) return;
+    _removeItems(items);
+    _cutItems = items;
+
+    // Put the cut text (or a placeholder) on the system clipboard, both so
+    // it can be pasted into other apps and so a later copy elsewhere
+    // takes priority over the cut items.
+    final texts = items.textBoxes
+        .map((box) => box.quill.controller.document.toPlainText().trim())
+        .where((text) => text.isNotEmpty);
+    final text = _normalizeClipboardText(
+      texts.isEmpty ? '[Saber: cut items]' : texts.join('\n\n'),
+    );
+    final clipboard = SystemClipboard.instance;
+    _cutClipboardText = null;
+    if (clipboard == null) return;
+    try {
+      await clipboard.write([DataWriterItem()..add(Formats.plainText(text))]);
+      _cutClipboardText = text;
+    } catch (e, st) {
+      log.warning('Failed to write the cut text to the clipboard', e, st);
+    }
+  }
+
+  /// Pastes copies of [cut] where the page was last tapped
+  /// (or in their old spot on the current page).
+  void _pasteCutItems(_SelectedItems cut) {
+    final at = _lastPageTapOnScreen();
+    final pageIndex = at?.pageIndex ?? currentPageIndex;
+    final offset = at == null ? Offset.zero : at.position - cut.bounds.topLeft;
+
+    final strokes = [
+      for (final stroke in cut.strokes)
+        stroke.copy()
+          ..pageIndex = pageIndex
+          ..shift(offset),
+    ];
+    final images = [
+      for (final image in cut.images)
+        image.copy()
+          ..id = coreInfo.nextImageId++
+          ..pageIndex = pageIndex
+          ..dstRect = image.dstRect.shift(offset),
+    ];
+    final textBoxes = [
+      for (final textBox in cut.textBoxes)
+        textBox.copy()
+          ..pageIndex = pageIndex
+          ..shift(offset),
+    ];
+    textBoxes.forEach(listenToTextBox);
+
+    setState(() {
+      createPage(pageIndex);
+      final page = coreInfo.pages[pageIndex];
+      page.strokes.addAll(strokes);
+      page.images.addAll(images);
+      page.textBoxes.addAll(textBoxes);
+      history.recordChange(
+        HistoricAdd(strokes: strokes, images: images, textBoxes: textBoxes),
+      );
+    });
+    autosaveAfterDelay();
+  }
+
+  /// Reads one picture from a clipboard [item], or null if it has none.
+  Future<_PhotoInfo?> _readPastedPhoto(ClipboardDataReader item) async {
+    for (final MapEntry(key: format, value: formatExtension)
+        in _pasteFormats.entries) {
+      if (!item.canProvide(format)) continue;
+
+      final completer = Completer<_PhotoInfo?>();
+      void finish(_PhotoInfo? photoInfo) {
+        if (!completer.isCompleted) completer.complete(photoInfo);
+      }
+
+      final progress = item.getFile(
+        format,
+        (file) async {
+          try {
+            final bytes = await file.readAll();
+            if (bytes.isEmpty) {
+              log.warning('Pasted empty file: $file ($formatExtension)');
+              return finish(null);
+            }
+            // Trust the file name's extension only if it's an image one.
+            final nameExtension = p.extension(file.fileName ?? '');
+            final extension =
+                _pasteFileExtensions.contains(nameExtension.toLowerCase())
+                ? nameExtension
+                : formatExtension;
+            finish(_PhotoInfo(bytes, extension));
+          } catch (e, st) {
+            log.warning('Failed to read pasted $formatExtension', e, st);
+            finish(null);
+          }
+        },
+        onError: (e) {
+          log.warning('Failed to read pasted $formatExtension: $e');
+          finish(null);
+        },
+      );
+      if (progress == null) continue;
+
+      final photoInfo = await completer.future.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => null,
+      );
+      if (photoInfo != null) return photoInfo;
+    }
+
+    // An image file copied in a file manager.
+    if (item.canProvide(Formats.fileUri)) {
+      try {
+        final uri = await item.readValue(Formats.fileUri);
+        if (uri != null && uri.isScheme('file')) {
+          final path = uri.toFilePath();
+          final extension = p.extension(path).toLowerCase();
+          if (_pasteFileExtensions.contains(extension)) {
+            final bytes = await File(path).readAsBytes();
+            if (bytes.isNotEmpty) return _PhotoInfo(bytes, extension);
+          }
+        }
+      } catch (e, st) {
+        log.warning('Failed to read pasted file', e, st);
+      }
+    }
+
+    return null;
+  }
+
+  /// Where the page was last touched, set by [onPointerDownOnPage].
+  ({int pageIndex, Offset position})? _lastPageTap;
+
+  void onPointerDownOnPage(int pageIndex, Offset position) {
+    _lastPageTap = (pageIndex: pageIndex, position: position);
+
+    // Touching the page leaves a text field such as the note's title,
+    // so keys like Delete act on the page again.
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext != null &&
+        (focusContext.widget is EditableText ||
+            focusContext.findAncestorWidgetOfExactType<EditableText>() !=
+                null)) {
+      FocusManager.instance.primaryFocus?.unfocus();
+    }
+  }
+
+  /// [_lastPageTap], if that spot is still visible in the editor.
+  ({int pageIndex, Offset position})? _lastPageTapOnScreen() {
+    final tap = _lastPageTap;
+    if (tap == null || tap.pageIndex >= coreInfo.pages.length) return null;
+    final pageBox = coreInfo.pages[tap.pageIndex].renderBox;
+    final editorBox = context.findRenderObject();
+    if (pageBox == null || !pageBox.attached) return null;
+    if (editorBox is! RenderBox || !editorBox.attached) return null;
+    final onEditor = editorBox.globalToLocal(
+      pageBox.localToGlobal(tap.position),
+    );
+    if (!(Offset.zero & editorBox.size).contains(onEditor)) return null;
+    return tap;
   }
 
   Future exportAsPdf(BuildContext context) async {
@@ -1967,8 +2292,10 @@ class EditorState extends State<Editor> {
             stows.editorFingerDrawing.value = !stows.editorFingerDrawing.value;
             lastSeenPointerCount = 0;
           },
-          pickPhoto: _pickPhotos,
+          pickPhoto: () => _pickPhotos(null),
           paste: paste,
+          cut: cut,
+          deleteSelected: deleteSelected,
           exportAsSba: exportAsSba,
           exportAsPdf: exportAsPdf,
           exportAsPng: exportAsPng,
@@ -2192,7 +2519,7 @@ class EditorState extends State<Editor> {
         if (coreInfo.readOnly) return;
         autosaveAfterDelay();
       }),
-      pickPhotos: _pickPhotos,
+      pickPhotos: () => _pickPhotos(null),
       importPdf: importPdf,
       canRasterPdf: Editor.canRasterPdf,
       getIsWatchingServer: () => _watchServerTimer?.isActive ?? false,
@@ -2235,6 +2562,9 @@ class EditorState extends State<Editor> {
       onMoveTextBox: onMoveTextBox,
       onDragImage: onDragImage,
       onDragTextBox: onDragTextBox,
+      onRotateImage: onRotateImage,
+      onEditTextBox: editTextBox,
+      onPointerDownOnPage: onPointerDownOnPage,
       currentStrokeDetectedShape:
           currentTool is ShapePen && currentStroke != null
           ? ShapePen.detectedShape

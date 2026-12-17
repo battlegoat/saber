@@ -31,6 +31,7 @@ class PdfEditorImage extends EditorImage {
     super.onLoad,
     super.newImage,
     super.dstRect,
+    super.quarterTurns,
     required super.naturalSize,
     super.isThumbnail,
   }) : assert(
@@ -98,6 +99,7 @@ class PdfEditorImage extends EditorImage {
       onMiscChange: null,
       onLoad: null,
       newImage: false,
+      quarterTurns: json['r'] as int? ?? 0,
       dstRect: .fromLTWH(
         json['x'] ?? 0,
         json['y'] ?? 0,
@@ -208,6 +210,7 @@ class PdfEditorImage extends EditorImage {
     onLoad: onLoad,
     newImage: true,
     dstRect: dstRect,
+    quarterTurns: quarterTurns,
     naturalSize: naturalSize,
     isThumbnail: isThumbnail,
   );

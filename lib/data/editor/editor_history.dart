@@ -258,6 +258,24 @@ class const HistoricQuillReverseChange({
       .new(textBox: textBox, quillChange: quillChange);
 }
 
+/// A picture was turned by a quarter turn (or turned back).
+class const HistoricImageRotate({
+  required final EditorImage image,
+  required final int previousQuarterTurns,
+  required final Rect previousRect,
+  required final int quarterTurns,
+  required final Rect rect,
+}) extends Historic {
+  @override
+  HistoricImageRotate reverse() => .new(
+    image: image,
+    previousQuarterTurns: quarterTurns,
+    previousRect: rect,
+    quarterTurns: previousQuarterTurns,
+    rect: previousRect,
+  );
+}
+
 /// Some strokes' colors were changed.
 class const HistoricColorChange({
   required final int pageIndex,

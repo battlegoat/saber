@@ -156,15 +156,41 @@ void main() {
     await tester.pump();
     expect(first.rect.topLeft, start.topLeft);
 
-    // Dropping a box over the page break moves it to the next page.
+    // While a box is dragged, it moves to the next page once the pointer
+    // is more than [EditorState.changePageThreshold] past the page bottom.
     final pageHeight = pages[0].size.height;
-    final dy = pageHeight - first.rect.center.dy + 20;
-    first.shift(Offset(0, dy));
-    editorState.onMoveTextBox(first, Rect.fromLTRB(0, dy, 0, dy));
+    final page0Box = pages[0].renderBox!;
+    Offset pointerAt(double y) => page0Box.localToGlobal(Offset(200, y));
+
+    editorState.onDragTextBox(
+      first,
+      pointerAt(pageHeight + EditorState.changePageThreshold - 10),
+    );
+    await tester.pump();
+    expect(first.pageIndex, 0, reason: 'pointer not far enough yet');
+
+    editorState.onDragTextBox(
+      first,
+      pointerAt(pageHeight + EditorState.changePageThreshold + 10),
+    );
     await tester.pump();
     expect(first.pageIndex, 1);
     expect(pages[1].textBoxes, contains(first));
     expect(pages[0].textBoxes, isNot(contains(first)));
+
+    // Letting go records the whole drag as one move.
+    final end = first.rect;
+    editorState.onMoveTextBox(
+      first,
+      Rect.fromLTRB(
+        end.left - start.left,
+        end.top - start.top,
+        end.right - start.right,
+        end.bottom - start.bottom,
+      ),
+    );
+    await tester.pump();
+    expect(first.pageIndex, 1);
     editorState.undo();
     await tester.pump();
     expect(first.pageIndex, 0);

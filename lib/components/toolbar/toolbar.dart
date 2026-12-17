@@ -46,6 +46,8 @@ class Toolbar extends StatefulWidget {
     required this.toggleFingerDrawing,
     required this.pickPhoto,
     required this.paste,
+    required this.cut,
+    required this.deleteSelected,
     required this.duplicateSelection,
     required this.deleteSelection,
     required this.exportAsSba,
@@ -73,6 +75,13 @@ class Toolbar extends StatefulWidget {
   final VoidCallback pickPhoto;
 
   final VoidCallback paste;
+
+  /// Ctrl+X: cuts the selected picture, text box or lasso selection.
+  final VoidCallback cut;
+
+  /// Delete or Backspace: deletes the selected picture, text box
+  /// or lasso selection.
+  final VoidCallback deleteSelected;
 
   final VoidCallback duplicateSelection;
   final VoidCallback deleteSelection;
@@ -110,6 +119,9 @@ class _ToolbarState extends State<Toolbar> {
   Keybinding? _ctrlShiftS;
   Keybinding? _f11;
   Keybinding? _ctrlV;
+  Keybinding? _ctrlX;
+  Keybinding? _delete;
+  Keybinding? _backspace;
   void _assignKeybindings() {
     _ctrlF = Keybinding([
       KeyCode.ctrl,
@@ -139,7 +151,17 @@ class _ToolbarState extends State<Toolbar> {
     Keybinder.bind(_ctrlC!, toggleColorOptions);
     Keybinder.bind(_ctrlShiftS!, toggleExportBar);
     Keybinder.bind(_f11!, toggleFullscreen);
+    _ctrlX = Keybinding([
+      KeyCode.ctrl,
+      KeyCode.from(LogicalKeyboardKey.keyX),
+    ], inclusive: true);
+    _delete = Keybinding([KeyCode.from(LogicalKeyboardKey.delete)]);
+    _backspace = Keybinding([KeyCode.from(LogicalKeyboardKey.backspace)]);
+
     Keybinder.bind(_ctrlV!, widget.paste);
+    Keybinder.bind(_ctrlX!, widget.cut);
+    Keybinder.bind(_delete!, widget.deleteSelected);
+    Keybinder.bind(_backspace!, widget.deleteSelected);
   }
 
   void _removeKeybindings() {
@@ -149,6 +171,9 @@ class _ToolbarState extends State<Toolbar> {
     if (_ctrlShiftS != null) Keybinder.remove(_ctrlShiftS!);
     if (_f11 != null) Keybinder.remove(_f11!);
     if (_ctrlV != null) Keybinder.remove(_ctrlV!);
+    if (_ctrlX != null) Keybinder.remove(_ctrlX!);
+    if (_delete != null) Keybinder.remove(_delete!);
+    if (_backspace != null) Keybinder.remove(_backspace!);
   }
 
   void toggleEraser() {
@@ -456,6 +481,16 @@ class _ToolbarState extends State<Toolbar> {
                 child: const AdaptiveIcon(
                   icon: Icons.photo,
                   cupertinoIcon: CupertinoIcons.photo,
+                ),
+              ),
+              ToolbarIconButton(
+                tooltip: t.editor.toolbar.pastePhoto,
+                enabled: !widget.readOnly,
+                onPressed: widget.paste,
+                padding: buttonPadding,
+                child: const AdaptiveIcon(
+                  icon: Icons.content_paste,
+                  cupertinoIcon: CupertinoIcons.doc_on_clipboard,
                 ),
               ),
               ToolbarIconButton(

@@ -20,6 +20,7 @@ class CanvasImageDialog extends StatefulWidget {
     required this.redrawImage,
     required this.isBackground,
     required this.toggleAsBackground,
+    this.rotate,
     this.singleRow = false,
   });
 
@@ -29,6 +30,9 @@ class CanvasImageDialog extends StatefulWidget {
 
   final bool isBackground;
   final VoidCallback? toggleAsBackground;
+
+  /// Turns the picture a quarter turn clockwise; null to hide the option.
+  final VoidCallback? rotate;
 
   final bool singleRow;
 
@@ -122,6 +126,19 @@ class _CanvasImageDialogState extends State<CanvasImageDialog> {
           cupertinoIcon: CupertinoIcons.arrow_down_circle_fill,
         ),
       ),
+      if (widget.rotate != null && !widget.isBackground)
+        _CanvasImageDialogItem(
+          // Stays open, so it can be tapped again to keep turning.
+          onTap: () {
+            widget.rotate!();
+            widget.redrawImage();
+          },
+          title: t.editor.imageOptions.rotate,
+          child: const AdaptiveIcon(
+            icon: Icons.rotate_90_degrees_cw,
+            cupertinoIcon: CupertinoIcons.rotate_right_fill,
+          ),
+        ),
       _CanvasImageDialogItem(
         onTap: () {
           widget.toggleAsBackground?.call();

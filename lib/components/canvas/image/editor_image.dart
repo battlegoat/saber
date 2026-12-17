@@ -90,6 +90,24 @@ sealed class EditorImage extends ChangeNotifier {
   /// The BoxFit used if this is a page's background image
   BoxFit backgroundFit;
 
+  /// How many clockwise quarter turns the picture is rotated by, 0 to 3.
+  ///
+  /// [dstRect] is the rotated picture's box on the page,
+  /// so its width and height are swapped for odd turns.
+  /// Ignored for background images.
+  int quarterTurns;
+
+  /// Turns the picture a quarter turn clockwise about its centre.
+  void rotateClockwise() {
+    quarterTurns = (quarterTurns + 1) % 4;
+    // Setting dstRect notifies listeners.
+    dstRect = Rect.fromCenter(
+      center: dstRect.center,
+      width: dstRect.height,
+      height: dstRect.width,
+    );
+  }
+
   @protected
   new({
     required this.id,
@@ -100,6 +118,7 @@ sealed class EditorImage extends ChangeNotifier {
     this.naturalSize = .zero,
     this.invertible = true,
     this.backgroundFit = .contain,
+    this.quarterTurns = 0,
     required this.onMoveImage,
     required this.onDeleteImage,
     required this.onMiscChange,
@@ -163,6 +182,7 @@ sealed class EditorImage extends ChangeNotifier {
     if (srcRect.height != 0) 'sh': srcRect.height,
     if (naturalSize.width != 0) 'nw': naturalSize.width,
     if (naturalSize.height != 0) 'nh': naturalSize.height,
+    if (quarterTurns != 0) 'r': quarterTurns,
   };
 
   /// Images are loaded out after 5 seconds of not being visible.
@@ -249,6 +269,22 @@ sealed class EditorImage extends ChangeNotifier {
   });
 
   EditorImage copy();
+
+  /// Where a new image of [size] goes: at [dstRect]'s top left
+  /// (e.g. where the user pasted it), moved up and left if needed
+  /// so it fits on the page.
+  @protected
+  Rect placeNewImage(Size size) {
+    var topLeft = dstRect.topLeft;
+    final pageSize = this.pageSize;
+    if (pageSize != null && pageSize.isFinite) {
+      topLeft = Offset(
+        min(topLeft.dx, max(0.0, pageSize.width - size.width)),
+        min(topLeft.dy, max(0.0, pageSize.height - size.height)),
+      );
+    }
+    return topLeft & size;
+  }
 
   /// Resizes [before] to fit inside [max] while maintaining aspect ratio.
   ///

@@ -273,6 +273,8 @@ editor:
     select: Select
     toggleEraser: Toggle eraser (Ctrl E)
     photo: Images
+    pastePhoto: Paste image (Ctrl V)
+    noPhotoToPaste: There's no picture on the clipboard
     text: Text
     toggleFingerDrawing: Toggle finger drawing (Ctrl F)
     undo: Undo
@@ -322,6 +324,7 @@ editor:
     download: Download
     setAsBackground: Set as background
     removeAsBackground: Remove as background
+    rotate: Rotate
     delete: Delete
   selectionBar:
     delete: Delete

@@ -21,6 +21,7 @@ class CanvasImage extends StatefulHookWidget {
     this.readOnly = false,
     this.selected = false,
     this.onDrag,
+    this.onRotate,
   }) : super(
          // While dragging, the editor may move the image to another page.
          // A global key lets this widget (and the drag) follow it there.
@@ -39,12 +40,29 @@ class CanvasImage extends StatefulHookWidget {
   final bool readOnly;
   final bool selected;
 
-  /// Called on every step of a drag, after the image has moved,
-  /// so the editor can move it to another page while it is dragged.
-  final void Function(EditorImage image)? onDrag;
+  /// Called on every step of a drag, after the image has moved, with the
+  /// pointer's global position, so the editor can move it to another page
+  /// while it is dragged.
+  final void Function(EditorImage image, Offset globalPosition)? onDrag;
+
+  /// Turns the picture a quarter turn clockwise (offered in its options).
+  final void Function(EditorImage image)? onRotate;
 
   /// When notified, all [CanvasImages] will have their [active] property set to false.
   static var activeListener = ChangeNotifier();
+
+  /// The picture or text box that is active (tapped in select mode),
+  /// so Delete and Ctrl+X know what to act on.
+  static Object? activeItem;
+
+  /// Records whether [item] is the active picture or text box.
+  static void setItemActive(Object item, bool active) {
+    if (active) {
+      activeItem = item;
+    } else if (identical(activeItem, item)) {
+      activeItem = null;
+    }
+  }
 
   /// The minimum size of the interactive area for the image.
   static double minInteractiveSize = 50;
@@ -70,6 +88,7 @@ class _CanvasImageState extends State<CanvasImage> {
     }
 
     _active = value;
+    CanvasImage.setItemActive(widget.image, value);
 
     if (mounted) {
       try {
@@ -162,7 +181,7 @@ class _CanvasImageState extends State<CanvasImage> {
                           widget.image.dstRect.height,
                         );
                       });
-                      widget.onDrag?.call(widget.image);
+                      widget.onDrag?.call(widget.image, details.globalPosition);
                     }
                   : null,
               onPanEnd: active
@@ -188,28 +207,27 @@ class _CanvasImageState extends State<CanvasImage> {
                   ),
                 ),
                 child: Center(
-                  child: SizedBox(
-                    width: widget.isBackground
-                        ? widget.pageSize.width
-                        : max(
-                            widget.image.dstRect.width,
-                            CanvasImage.minImageSize,
+                  child: _rotated(
+                    SizedBox(
+                      width: widget.isBackground
+                          ? widget.pageSize.width
+                          : max(_unrotatedSize.width, CanvasImage.minImageSize),
+                      height: widget.isBackground
+                          ? widget.pageSize.height
+                          : max(
+                              _unrotatedSize.height,
+                              CanvasImage.minImageSize,
+                            ),
+                      child: SizedOverflowBox(
+                        size: widget.image.srcRect.size,
+                        child: Transform.translate(
+                          offset: -widget.image.srcRect.topLeft,
+                          child: widget.image.buildImageWidget(
+                            context: context,
+                            overrideBoxFit: widget.overrideBoxFit,
+                            isBackground: widget.isBackground,
+                            invert: imageBrightness == .dark,
                           ),
-                    height: widget.isBackground
-                        ? widget.pageSize.height
-                        : max(
-                            widget.image.dstRect.height,
-                            CanvasImage.minImageSize,
-                          ),
-                    child: SizedOverflowBox(
-                      size: widget.image.srcRect.size,
-                      child: Transform.translate(
-                        offset: -widget.image.srcRect.topLeft,
-                        child: widget.image.buildImageWidget(
-                          context: context,
-                          overrideBoxFit: widget.overrideBoxFit,
-                          isBackground: widget.isBackground,
-                          invert: imageBrightness == .dark,
                         ),
                       ),
                     ),
@@ -262,8 +280,24 @@ class _CanvasImageState extends State<CanvasImage> {
     );
   }
 
+  int get _quarterTurns =>
+      widget.isBackground ? 0 : widget.image.quarterTurns % 4;
+
+  /// The picture's size before rotation: [EditorImage.dstRect] is the
+  /// rotated box, so odd turns swap its width and height.
+  Size get _unrotatedSize {
+    final size = widget.image.dstRect.size;
+    return _quarterTurns.isOdd ? size.flipped : size;
+  }
+
+  Widget _rotated(Widget child) {
+    if (_quarterTurns == 0) return child;
+    return RotatedBox(quarterTurns: _quarterTurns, child: child);
+  }
+
   @override
   void dispose() {
+    CanvasImage.setItemActive(widget.image, false);
     widget.image.loadOut();
     CanvasImage.activeListener.removeListener(disableActive);
     super.dispose();
@@ -283,6 +317,9 @@ class _CanvasImageState extends State<CanvasImage> {
             toggleAsBackground: () {
               widget.setAsBackground?.call(widget.image);
             },
+            rotate: widget.onRotate == null
+                ? null
+                : () => widget.onRotate!(widget.image),
           ),
           actions: const [],
         );

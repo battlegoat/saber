@@ -35,6 +35,9 @@ class InnerCanvas extends StatefulWidget {
     this.onMoveTextBox,
     this.onDragImage,
     this.onDragTextBox,
+    this.onRotateImage,
+    this.onEditTextBox,
+    this.onPointerDownOnPage,
   });
 
   final int pageIndex;
@@ -62,8 +65,19 @@ class InnerCanvas extends StatefulWidget {
   final void Function(EditorTextBox textBox, Rect offset)? onMoveTextBox;
 
   /// Called on every step of a picture or text box drag in select mode.
-  final void Function(EditorImage image)? onDragImage;
-  final void Function(EditorTextBox textBox)? onDragTextBox;
+  final void Function(EditorImage image, Offset globalPosition)? onDragImage;
+  final void Function(EditorTextBox textBox, Offset globalPosition)?
+  onDragTextBox;
+
+  /// Turns a picture a quarter turn clockwise.
+  final void Function(EditorImage image)? onRotateImage;
+
+  /// Switches to text mode to edit a text box (double tap in select mode).
+  final void Function(EditorTextBox textBox)? onEditTextBox;
+
+  /// Called whenever a pointer touches the page, with where it touched,
+  /// so pasted pictures can go there.
+  final void Function(int pageIndex, Offset position)? onPointerDownOnPage;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -138,59 +152,73 @@ class _InnerCanvasState extends State<InnerCanvas> {
         child: SizedBox(
           width: widget.width,
           height: widget.height,
-          child: DeferredPointerHandler(
-            child: Stack(
-              children: [
-                if (page.backgroundImage != null)
-                  CanvasImage(
-                    filePath: widget.coreInfo.filePath,
-                    image: page.backgroundImage!,
-                    pageSize: Size(widget.width, widget.height),
-                    setAsBackground: null,
-                    isBackground: true,
-                    readOnly: true,
+          child: Listener(
+            behavior: HitTestBehavior.translucent,
+            onPointerDown: widget.onPointerDownOnPage == null
+                ? null
+                : (event) => widget.onPointerDownOnPage!(
+                    widget.pageIndex,
+                    event.localPosition,
                   ),
-                if (widget.textEditing && !widget.coreInfo.readOnly)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (details) => widget.onTapPageForText?.call(
-                        widget.pageIndex,
-                        details.localPosition,
+            child: DeferredPointerHandler(
+              child: Stack(
+                children: [
+                  if (page.backgroundImage != null)
+                    CanvasImage(
+                      filePath: widget.coreInfo.filePath,
+                      image: page.backgroundImage!,
+                      pageSize: Size(widget.width, widget.height),
+                      setAsBackground: null,
+                      isBackground: true,
+                      readOnly: true,
+                    ),
+                  if (widget.textEditing && !widget.coreInfo.readOnly)
+                    Positioned.fill(
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTapUp: (details) => widget.onTapPageForText?.call(
+                          widget.pageIndex,
+                          details.localPosition,
+                        ),
                       ),
                     ),
-                  ),
-                for (int i = 0; i < page.images.length; i++)
-                  CanvasImage(
-                    filePath: widget.coreInfo.filePath,
-                    image: page.images[i],
-                    pageSize: Size(widget.width, widget.height),
-                    setAsBackground: widget.setAsBackground,
-                    readOnly:
-                        widget.coreInfo.readOnly || !widget.currentToolIsSelect,
-                    selected:
-                        widget.currentSelection?.images.contains(
-                          page.images[i],
-                        ) ??
-                        false,
-                    onDrag: widget.onDragImage,
-                  ),
-                for (final textBox in page.textBoxes)
-                  CanvasTextBox(
-                    textBox: textBox,
-                    pageSize: Size(widget.width, widget.height),
-                    lineHeight: widget.coreInfo.lineHeight,
-                    invert: invert,
-                    readOnly: widget.coreInfo.readOnly,
-                    textEditing: widget.textEditing,
-                    selectMode: widget.currentToolIsSelect,
-                    selected:
-                        widget.currentSelection?.textBoxes.contains(textBox) ??
-                        false,
-                    onMove: widget.onMoveTextBox,
-                    onDrag: widget.onDragTextBox,
-                  ),
-              ],
+                  for (int i = 0; i < page.images.length; i++)
+                    CanvasImage(
+                      filePath: widget.coreInfo.filePath,
+                      image: page.images[i],
+                      pageSize: Size(widget.width, widget.height),
+                      setAsBackground: widget.setAsBackground,
+                      readOnly:
+                          widget.coreInfo.readOnly ||
+                          !widget.currentToolIsSelect,
+                      selected:
+                          widget.currentSelection?.images.contains(
+                            page.images[i],
+                          ) ??
+                          false,
+                      onDrag: widget.onDragImage,
+                      onRotate: widget.onRotateImage,
+                    ),
+                  for (final textBox in page.textBoxes)
+                    CanvasTextBox(
+                      textBox: textBox,
+                      pageSize: Size(widget.width, widget.height),
+                      lineHeight: widget.coreInfo.lineHeight,
+                      invert: invert,
+                      readOnly: widget.coreInfo.readOnly,
+                      textEditing: widget.textEditing,
+                      selectMode: widget.currentToolIsSelect,
+                      selected:
+                          widget.currentSelection?.textBoxes.contains(
+                            textBox,
+                          ) ??
+                          false,
+                      onMove: widget.onMoveTextBox,
+                      onDrag: widget.onDragTextBox,
+                      onEdit: widget.onEditTextBox,
+                    ),
+                ],
+              ),
             ),
           ),
         ),

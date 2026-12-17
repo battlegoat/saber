@@ -28,6 +28,7 @@ class CanvasTextBox extends StatefulWidget {
     this.selected = false,
     this.onMove,
     this.onDrag,
+    this.onEdit,
   }) : super(
          // While dragging, the editor may move the box to another page.
          // A global key lets this widget (and the drag) follow it there.
@@ -52,9 +53,14 @@ class CanvasTextBox extends StatefulWidget {
   /// Called when a drag or resize ends, with how far each edge moved.
   final void Function(EditorTextBox textBox, Rect offset)? onMove;
 
-  /// Called on every step of a drag, after the box has moved,
-  /// so the editor can move it to another page while it is dragged.
-  final void Function(EditorTextBox textBox)? onDrag;
+  /// Called on every step of a drag, after the box has moved, with the
+  /// pointer's global position, so the editor can move it to another page
+  /// while it is dragged.
+  final void Function(EditorTextBox textBox, Offset globalPosition)? onDrag;
+
+  /// Called when the box is double-tapped in select mode,
+  /// to switch to text mode and edit it.
+  final void Function(EditorTextBox textBox)? onEdit;
 
   @override
   State<CanvasTextBox> createState() => _CanvasTextBoxState();
@@ -74,6 +80,7 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
       CanvasImage.activeListener.notifyListenersPlease();
     }
     _active = value;
+    CanvasImage.setItemActive(textBox, value);
     if (mounted) setState(() {});
   }
 
@@ -92,7 +99,10 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
   @override
   void didUpdateWidget(covariant CanvasTextBox oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.selectMode || widget.readOnly) _active = false;
+    if (!widget.selectMode || widget.readOnly) {
+      _active = false;
+      CanvasImage.setItemActive(textBox, false);
+    }
   }
 
   void _deactivate() => active = false;
@@ -102,6 +112,7 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
 
   @override
   void dispose() {
+    CanvasImage.setItemActive(textBox, false);
     CanvasImage.activeListener.removeListener(_deactivate);
     textBox.quill.focusNode.removeListener(_onFocusChange);
     scrollController.dispose();
@@ -240,6 +251,9 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => active = !active,
+                    onDoubleTap: widget.onEdit == null
+                        ? null
+                        : () => widget.onEdit!(textBox),
                     onPanStart: isActive ? (_) => _onDragStart() : null,
                     onPanUpdate: isActive
                         ? (details) {
@@ -248,7 +262,10 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
                                 textBox.rect.shift(details.delta),
                               );
                             });
-                            widget.onDrag?.call(textBox);
+                            widget.onDrag?.call(
+                              textBox,
+                              details.globalPosition,
+                            );
                           }
                         : null,
                     onPanEnd: isActive ? (_) => _onDragEnd() : null,

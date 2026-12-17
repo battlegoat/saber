@@ -1068,6 +1068,12 @@ class Translations$editor$toolbar$en {
 	/// en: 'Images'
 	String get photo => 'Images';
 
+	/// en: 'Paste image (Ctrl V)'
+	String get pastePhoto => 'Paste image (Ctrl V)';
+
+	/// en: 'There's no picture on the clipboard'
+	String get noPhotoToPaste => 'There\'s no picture on the clipboard';
+
 	/// en: 'Text'
 	String get text => 'Text';
 
@@ -1238,6 +1244,9 @@ class Translations$editor$imageOptions$en {
 
 	/// en: 'Remove as background'
 	String get removeAsBackground => 'Remove as background';
+
+	/// en: 'Rotate'
+	String get rotate => 'Rotate';
 
 	/// en: 'Delete'
 	String get delete => 'Delete';

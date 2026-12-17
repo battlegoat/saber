@@ -24,6 +24,7 @@ class SvgEditorImage extends EditorImage {
     super.onLoad,
     super.newImage,
     super.dstRect,
+    super.quarterTurns,
     super.srcRect,
     super.naturalSize,
     super.isThumbnail,
@@ -84,6 +85,7 @@ class SvgEditorImage extends EditorImage {
       onMiscChange: null,
       onLoad: null,
       newImage: false,
+      quarterTurns: json['r'] as int? ?? 0,
       dstRect: .fromLTWH(
         json['x'] ?? 0,
         json['y'] ?? 0,
@@ -141,7 +143,7 @@ class SvgEditorImage extends EditorImage {
         final Size dstSize = pageSize != null
             ? EditorImage.resize(naturalSize, pageSize!)
             : naturalSize;
-        dstRect = dstRect.topLeft & dstSize;
+        dstRect = placeNewImage(dstSize);
       }
     }
 
@@ -203,6 +205,7 @@ class SvgEditorImage extends EditorImage {
       onLoad: onLoad,
       newImage: newImage,
       dstRect: dstRect,
+      quarterTurns: quarterTurns,
       srcRect: srcRect,
       naturalSize: naturalSize,
       isThumbnail: isThumbnail,
