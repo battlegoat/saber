@@ -11,6 +11,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/has_size.dart';
 
@@ -57,14 +58,16 @@ class EditorPage extends ChangeNotifier implements HasSize {
   final List<Stroke> strokes;
   final List<LaserStroke> laserStrokes;
   final List<EditorImage> images;
-  final QuillStruct quill;
+
+  /// The page's text boxes, in the order they were created.
+  final List<EditorTextBox> textBoxes;
 
   EditorImage? backgroundImage;
 
   bool get isEmpty =>
       strokes.isEmpty &&
       images.isEmpty &&
-      quill.controller.document.isEmpty() &&
+      textBoxes.every((textBox) => textBox.isEmpty) &&
       backgroundImage == null;
   bool get isNotEmpty => !isEmpty;
 
@@ -90,13 +93,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
     for (final image in images) {
       maxY = max(maxY, image.dstRect.bottom);
     }
-    if (!quill.controller.document.isEmpty()) {
-      // this does not account for text that wraps to the next line
-      final int linesOfText = quill.controller.document
-          .toPlainText()
-          .split('\n')
-          .length;
-      maxY = max(maxY, linesOfText * lineHeight * 1.5); // ×1.5 fudge factor
+    for (final textBox in textBoxes) {
+      if (textBox.isEmpty) continue;
+      maxY = max(maxY, textBox.rect.bottom);
     }
 
     /// The uncropped height of the page.
@@ -116,7 +115,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     double? height,
     List<Stroke>? strokes,
     List<EditorImage>? images,
-    QuillStruct? quill,
+    List<EditorTextBox>? textBoxes,
     this.backgroundImage,
   }) : assert(
          (size == null) || (width == null && height == null),
@@ -126,12 +125,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
        strokes = strokes ?? [],
        laserStrokes = [],
        images = images ?? [],
-       quill =
-           quill ??
-           QuillStruct(
-             controller: QuillController.basic(),
-             focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
-           );
+       textBoxes = textBoxes ?? [];
 
   factory fromJson(
     Map<String, dynamic> json, {
@@ -158,15 +152,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
         sbnPath: sbnPath,
         assetCache: assetCache,
       ),
-      quill: QuillStruct(
-        controller: json['q'] != null
-            ? QuillController(
-                document: Document.fromJson(json['q'] as List),
-                selection: const TextSelection.collapsed(offset: 0),
-              )
-            : QuillController.basic(),
-        focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
-      ),
+      textBoxes: parseTextBoxesJson(json, pageSize: size),
       backgroundImage: json['b'] != null
           ? parseImageJson(
               json['b'],
@@ -186,8 +172,11 @@ class EditorPage extends ChangeNotifier implements HasSize {
       's': strokes.map((stroke) => stroke.toJson()).toList(),
     if (images.isNotEmpty)
       'i': images.map((image) => image.toJson(assets)).toList(),
-    if (!quill.controller.document.isEmpty())
-      'q': quill.controller.document.toDelta().toJson(),
+    if (textBoxes.any((textBox) => !textBox.isEmpty))
+      'tb': [
+        for (final textBox in textBoxes)
+          if (!textBox.isEmpty) textBox.toJson(),
+      ],
     if (backgroundImage != null) 'b': backgroundImage?.toJson(assets),
   };
 
@@ -235,6 +224,30 @@ class EditorPage extends ChangeNotifier implements HasSize {
       .where((element) => element != null)
       .cast<Stroke>()
       .toList();
+
+  /// Reads the page's text boxes (`tb`), converting upstream Saber's
+  /// full-page text (`q`) into a box if there is any.
+  ///
+  /// Each box's page index is set later by the caller.
+  static List<EditorTextBox> parseTextBoxesJson(
+    Map<String, dynamic> json, {
+    required Size pageSize,
+  }) {
+    final textBoxes = [
+      for (final textBox in (json['tb'] as List?) ?? const [])
+        EditorTextBox.fromJson(textBox as Map<String, dynamic>, pageIndex: 0),
+    ];
+    final legacyText = json['q'] as List?;
+    if (legacyText != null) {
+      final legacyBox = EditorTextBox.fromLegacyPageText(
+        legacyText,
+        pageIndex: 0,
+        pageSize: pageSize,
+      );
+      if (!legacyBox.isEmpty) textBoxes.insert(0, legacyBox);
+    }
+    return textBoxes;
+  }
 
   static List<EditorImage> parseImagesJson(
     List<dynamic>? images, {
@@ -286,12 +299,15 @@ class EditorPage extends ChangeNotifier implements HasSize {
     for (final stroke in strokes) stroke.pageIndex = pageIndex;
     for (final stroke in laserStrokes) stroke.pageIndex = pageIndex;
     for (final image in images) image.pageIndex = pageIndex;
+    for (final textBox in textBoxes) textBox.pageIndex = pageIndex;
     backgroundImage?.pageIndex = pageIndex;
   }
 
   @override
   void dispose() {
-    quill.dispose();
+    for (final textBox in textBoxes) {
+      textBox.dispose();
+    }
     _pencilShader?.dispose();
     isRendered = false;
     for (final image in images) {
@@ -308,7 +324,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
   /// Call this method instead of [dispose] to dispose only the resources
   /// exclusive to the cloned page.
   void disposeClonedData() {
-    quill.dispose();
+    for (final textBox in textBoxes) {
+      textBox.dispose();
+    }
     _pencilShader?.dispose();
     isRendered = false;
     super.dispose();
@@ -318,13 +336,13 @@ class EditorPage extends ChangeNotifier implements HasSize {
     Size? size,
     List<Stroke>? strokes,
     List<EditorImage>? images,
-    QuillStruct? quill,
+    List<EditorTextBox>? textBoxes,
     EditorImage? backgroundImage,
   }) => EditorPage(
     size: size ?? this.size,
     strokes: strokes ?? this.strokes,
     images: images ?? this.images,
-    quill: quill ?? this.quill,
+    textBoxes: textBoxes ?? this.textBoxes,
     backgroundImage: backgroundImage ?? this.backgroundImage,
   );
 
@@ -340,7 +358,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
       strokes: rasterizeAllStrokes
           ? strokes
           : strokes.where(EditorExporter.shouldRasterizeStroke).toList(),
-      quill: quill.cloneForScreenshot(),
+      textBoxes: [
+        for (final textBox in textBoxes) textBox.cloneForScreenshot(),
+      ],
     );
   }
 }

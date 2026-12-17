@@ -250,7 +250,7 @@ class EditorCoreInfo {
           )
           .toList();
     } else {
-      return pages
+      final parsed = pages
           .take(onlyFirstPage ? 1 : pages.length)
           .map(
             (dynamic page) => EditorPage.fromJson(
@@ -263,6 +263,13 @@ class EditorCoreInfo {
             ),
           )
           .toList();
+      // Text boxes are stored per page, so they learn their index here.
+      for (int i = 0; i < parsed.length; i++) {
+        for (final textBox in parsed[i].textBoxes) {
+          textBox.pageIndex = i;
+        }
+      }
+      return parsed;
     }
   }
 

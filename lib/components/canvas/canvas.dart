@@ -6,6 +6,7 @@ import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/select.dart';
@@ -26,6 +27,8 @@ class Canvas extends StatelessWidget {
     required this.currentTool,
     required this.currentScale,
     this.placeholder = false,
+    this.onTapPageForText,
+    this.onMoveTextBox,
   });
 
   final String path;
@@ -43,6 +46,9 @@ class Canvas extends StatelessWidget {
   final Tool currentTool;
   final double currentScale;
   final bool placeholder;
+
+  final void Function(int pageIndex, Offset position)? onTapPageForText;
+  final void Function(EditorTextBox textBox, Rect offset)? onMoveTextBox;
 
   OnyxStrokeStyle _getOnyxTool(Tool currentTool) {
     if (placeholder) return OnyxStrokeStyle.pen;
@@ -128,6 +134,8 @@ class Canvas extends StatelessWidget {
                       setAsBackground: setAsBackground,
                       currentToolIsSelect: currentTool.toolId == ToolId.select,
                       currentScale: currentScale,
+                      onTapPageForText: onTapPageForText,
+                      onMoveTextBox: onMoveTextBox,
                     ),
                   ),
                 )

@@ -1,19 +1,18 @@
 import 'package:defer_pointer/defer_pointer.dart';
-import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
 import 'package:saber/components/canvas/_canvas_background_painter.dart';
 import 'package:saber/components/canvas/_canvas_painter.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
+import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/select.dart';
-import 'package:saber/i18n/strings.g.dart';
 import 'package:sbn/canvas_background_pattern.dart';
-import 'package:sbn/quill_styles.dart';
 
 class InnerCanvas extends StatefulWidget {
   const new({
@@ -32,6 +31,8 @@ class InnerCanvas extends StatefulWidget {
     this.onRenderObjectChange,
     required this.currentToolIsSelect,
     required this.currentScale,
+    this.onTapPageForText,
+    this.onMoveTextBox,
   });
 
   final int pageIndex;
@@ -50,6 +51,13 @@ class InnerCanvas extends StatefulWidget {
   final bool currentToolIsSelect;
 
   final double currentScale;
+
+  /// Called when the page is tapped outside any text box in text mode,
+  /// with the tap position in page coordinates.
+  final void Function(int pageIndex, Offset position)? onTapPageForText;
+
+  /// Called when a text box is dragged or resized in select mode.
+  final void Function(EditorTextBox textBox, Rect offset)? onMoveTextBox;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -80,37 +88,6 @@ class _InnerCanvasState extends State<InnerCanvas> {
     }
 
     final page = widget.coreInfo.pages[widget.pageIndex];
-
-    final quillEditor = widget.coreInfo.pages.isNotEmpty
-        ? QuillEditor(
-            controller:
-                widget.coreInfo.pages[widget.pageIndex].quill.controller,
-            config: QuillEditorConfig(
-              customStyles: SaberQuillStyles.get(
-                invert: invert,
-                secondary: colorScheme.secondary,
-                lineHeight: widget.coreInfo.lineHeight,
-              ),
-              scrollable: false,
-              autoFocus: false,
-              expands: true,
-              placeholder: widget.textEditing
-                  ? t.editor.quill.typeSomething
-                  : null,
-              showCursor: true,
-              keyboardAppearance: invert ? .dark : .light,
-              padding: .only(
-                top: widget.coreInfo.lineHeight * 1.2,
-                left: widget.coreInfo.lineHeight * 0.5,
-                right: widget.coreInfo.lineHeight * 0.5,
-                bottom: widget.coreInfo.lineHeight * 0.5,
-              ),
-              showCodeBlockLineNumbers: false,
-            ),
-            scrollController: ScrollController(),
-            focusNode: widget.coreInfo.pages[widget.pageIndex].quill.focusNode,
-          )
-        : null;
 
     return RepaintBoundary(
       child: CustomPaint(
@@ -167,16 +144,16 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     isBackground: true,
                     readOnly: true,
                   ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  width: widget.width,
-                  height: widget.height,
-                  child: IgnorePointer(
-                    ignoring: widget.coreInfo.readOnly || !widget.textEditing,
-                    child: quillEditor,
+                if (widget.textEditing && !widget.coreInfo.readOnly)
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapUp: (details) => widget.onTapPageForText?.call(
+                        widget.pageIndex,
+                        details.localPosition,
+                      ),
+                    ),
                   ),
-                ),
                 for (int i = 0; i < page.images.length; i++)
                   CanvasImage(
                     filePath: widget.coreInfo.filePath,
@@ -190,6 +167,20 @@ class _InnerCanvasState extends State<InnerCanvas> {
                           page.images[i],
                         ) ??
                         false,
+                  ),
+                for (final textBox in page.textBoxes)
+                  CanvasTextBox(
+                    textBox: textBox,
+                    pageSize: Size(widget.width, widget.height),
+                    lineHeight: widget.coreInfo.lineHeight,
+                    invert: invert,
+                    readOnly: widget.coreInfo.readOnly,
+                    textEditing: widget.textEditing,
+                    selectMode: widget.currentToolIsSelect,
+                    selected:
+                        widget.currentSelection?.textBoxes.contains(textBox) ??
+                        false,
+                    onMove: widget.onMoveTextBox,
                   ),
               ],
             ),

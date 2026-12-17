@@ -125,6 +125,9 @@ void main() {
             ),
           );
           await tester.loadAssets(alsoLoadTheseFonts: ['Dekko']);
+          // Repaint now that fonts are loaded: the page indicator is drawn
+          // by a CustomPainter, which doesn't repaint by itself.
+          page.redrawStrokes();
           await tester.pumpAndSettle();
 
           await expectLater(
@@ -149,6 +152,9 @@ void main() {
             ),
           );
           await tester.loadAssets(alsoLoadTheseFonts: ['Dekko']);
+          // Repaint now that fonts are loaded: the page indicator is drawn
+          // by a CustomPainter, which doesn't repaint by itself.
+          page.redrawStrokes();
           await tester.pumpAndSettle();
 
           await expectLater(
@@ -174,6 +180,9 @@ void main() {
             ),
           );
           await tester.loadAssets(alsoLoadTheseFonts: ['Dekko']);
+          // Repaint now that fonts are loaded: the page indicator is drawn
+          // by a CustomPainter, which doesn't repaint by itself.
+          page.redrawStrokes();
           await tester.pumpAndSettle();
 
           await expectLater(

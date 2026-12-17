@@ -618,7 +618,9 @@ class _PagesBuilder extends StatelessWidget {
       final pageHeight = pageWidth / page.size.width * page.size.height;
       final bottomOfPage = topOfPage + pageHeight;
 
-      final isFocused = page.quill.focusNode.hasFocus;
+      final isFocused = page.textBoxes.any(
+        (textBox) => textBox.quill.focusNode.hasFocus,
+      );
       final isInViewport =
           boundingBox.bottom >= topOfPage && boundingBox.top <= bottomOfPage;
       final shouldRender = isFocused || isInViewport;

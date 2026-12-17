@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:sbn/tool_id.dart';
 
@@ -18,6 +19,7 @@ class Select extends Tool {
     pageIndex: -1,
     strokes: const [],
     images: const [],
+    textBoxes: const [],
     path: Path(),
     pageIndexStart: null,
   );
@@ -56,6 +58,7 @@ class Select extends Tool {
       pageIndex: pageIndex,
       strokes: [],
       images: [],
+      textBoxes: [],
       path: Path(),
       pageIndexStart: pageIndex,
     );
@@ -67,9 +70,13 @@ class Select extends Tool {
     selectResult.path.lineTo(position.dx, position.dy);
   }
 
-  /// Adds the indices of any [strokes] that are inside the selection area
-  /// to [selectResult.indices].
-  void onDragEnd(List<Stroke> strokes, List<EditorImage> images) {
+  /// Adds any [strokes], [images] and [textBoxes] that are inside the
+  /// selection area to [selectResult].
+  void onDragEnd(
+    List<Stroke> strokes,
+    List<EditorImage> images, [
+    List<EditorTextBox> textBoxes = const [],
+  ]) {
     selectResult.path.close();
     doneSelecting = true;
 
@@ -89,6 +96,14 @@ class Select extends Tool {
       final percentInside = rectPercentInside(selectResult.path, image.dstRect);
       if (percentInside >= minPercentInside) {
         selectResult.images.add(image);
+      }
+    }
+
+    for (final textBox in textBoxes) {
+      if (textBox.isEmpty) continue;
+      final percentInside = rectPercentInside(selectResult.path, textBox.rect);
+      if (percentInside >= minPercentInside) {
+        selectResult.textBoxes.add(textBox);
       }
     }
   }
@@ -128,6 +143,7 @@ class SelectResult {
   int pageIndex;
   final List<Stroke> strokes;
   final List<EditorImage> images;
+  final List<EditorTextBox> textBoxes;
   Path path;
   int? pageIndexStart;
 
@@ -135,18 +151,20 @@ class SelectResult {
     required this.pageIndex,
     required this.strokes,
     required this.images,
+    this.textBoxes = const [],
     required this.path,
     required this.pageIndexStart,
   });
 
   bool get isEmpty {
-    return strokes.isEmpty && images.isEmpty;
+    return strokes.isEmpty && images.isEmpty && textBoxes.isEmpty;
   }
 
   SelectResult copyWith({
     int? pageIndex,
     List<Stroke>? strokes,
     List<EditorImage>? images,
+    List<EditorTextBox>? textBoxes,
     Path? path,
     int? pageIndexStart,
   }) {
@@ -154,6 +172,7 @@ class SelectResult {
       pageIndex: pageIndex ?? this.pageIndex,
       strokes: strokes ?? this.strokes,
       images: images ?? this.images,
+      textBoxes: textBoxes ?? this.textBoxes,
       path: path ?? this.path,
       pageIndexStart: pageIndexStart ?? this.pageIndexStart,
     );

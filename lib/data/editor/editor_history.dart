@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 import 'package:sbn/change.dart';
 
@@ -151,25 +152,29 @@ sealed class Historic {
   Historic reverse();
 }
 
-/// A stroke or image was drawn/added.
+/// A stroke, image or text box was drawn/added.
 class const HistoricAdd({
   required final List<Stroke> strokes,
   required final List<EditorImage> images,
+  final List<EditorTextBox> textBoxes = const [],
 }) extends Historic {
   @override
-  HistoricDelete reverse() => .new(strokes: strokes, images: images);
+  HistoricDelete reverse() =>
+      .new(strokes: strokes, images: images, textBoxes: textBoxes);
 }
 
-/// A stroke or image was erased/deleted.
+/// A stroke, image or text box was erased/deleted.
 class const HistoricDelete({
   required final List<Stroke> strokes,
   required final List<EditorImage> images,
+  final List<EditorTextBox> textBoxes = const [],
 }) extends Historic {
   @override
-  HistoricAdd reverse() => .new(strokes: strokes, images: images);
+  HistoricAdd reverse() =>
+      .new(strokes: strokes, images: images, textBoxes: textBoxes);
 }
 
-/// A stroke or image was moved.
+/// A stroke, image or text box was moved (or an image or text box resized).
 ///
 /// If [pageIndex] does not equal [prevPageIndex],
 /// they were moved across pages.
@@ -178,6 +183,7 @@ class const HistoricMove({
   required final int prevPageIndex,
   required final List<Stroke> strokes,
   required final List<EditorImage> images,
+  final List<EditorTextBox> textBoxes = const [],
   required final Rect offset,
 }) extends Historic {
   @override
@@ -186,6 +192,7 @@ class const HistoricMove({
     prevPageIndex: pageIndex,
     strokes: strokes,
     images: images,
+    textBoxes: textBoxes,
     offset: .fromLTRB(-offset.left, -offset.top, -offset.right, -offset.bottom),
   );
 }
@@ -228,14 +235,14 @@ class const HistoricMultiplePageDelete({
       .new(pageIndex: pageIndex, pages: pages);
 }
 
-/// A change in the Quill text editor.
+/// A change to the text in [textBox].
 class const HistoricQuillChange({
-  required final int pageIndex,
+  required final EditorTextBox textBox,
   required final DocChange quillChange,
 }) extends Historic {
   @override
   HistoricQuillReverseChange reverse() =>
-      .new(pageIndex: pageIndex, quillChange: quillChange);
+      .new(textBox: textBox, quillChange: quillChange);
 }
 
 /// A reversed change in the Quill text editor.
@@ -243,12 +250,12 @@ class const HistoricQuillChange({
 /// The [quillChange] is equivalent to the non-reversed class' [quillChange].
 /// This class is just a hack to make interfacing with Quill easier.
 class const HistoricQuillReverseChange({
-  required final int pageIndex,
+  required final EditorTextBox textBox,
   required final DocChange quillChange,
 }) extends Historic {
   @override
   HistoricQuillChange reverse() =>
-      .new(pageIndex: pageIndex, quillChange: quillChange);
+      .new(textBox: textBox, quillChange: quillChange);
 }
 
 /// Some strokes' colors were changed.

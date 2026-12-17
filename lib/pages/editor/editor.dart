@@ -36,6 +36,7 @@ import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -216,8 +217,10 @@ class EditorState extends State<Editor> {
       log.info('Loaded file as read-only: ${coreInfo.readOnlyReason}');
     }
 
-    for (int pageIndex = 0; pageIndex < coreInfo.pages.length; pageIndex++) {
-      listenToQuillChanges(coreInfo.pages[pageIndex].quill, pageIndex);
+    for (final page in coreInfo.pages) {
+      for (final textBox in page.textBoxes) {
+        listenToTextBox(textBox);
+      }
     }
 
     if (coreInfo.isEmpty) {
@@ -235,18 +238,8 @@ class EditorState extends State<Editor> {
       }
     }
 
-    if (currentTool == Tool.textEditing) {
-      int pageIndex;
-      if (coreInfo.initialPageIndex != null) {
-        pageIndex = coreInfo.initialPageIndex!;
-      } else {
-        pageIndex = 0;
-      }
-      assert(pageIndex < coreInfo.pages.length);
-
-      quillFocus.value = coreInfo.pages[pageIndex].quill
-        ..focusNode.requestFocus();
-    }
+    // In text mode, nothing is focused until a text box is tapped.
+    if (currentTool == Tool.textEditing) quillFocus.value = null;
 
     if (coreInfo.filePath == Whiteboard.filePath &&
         stows.autoClearWhiteboardOnExit.value &&
@@ -296,7 +289,6 @@ class EditorState extends State<Editor> {
     while (pageIndex >= coreInfo.pages.length - 1) {
       final page = EditorPage();
       coreInfo.pages.add(page);
-      listenToQuillChanges(page.quill, coreInfo.pages.length - 1);
     }
   }
 
@@ -365,6 +357,10 @@ class EditorState extends State<Editor> {
         for (final image in historic.images) {
           coreInfo.pages[image.pageIndex].images.remove(image);
         }
+        for (final textBox in historic.textBoxes) {
+          textBox.quill.focusNode.unfocus();
+          coreInfo.pages[textBox.pageIndex].textBoxes.remove(textBox);
+        }
         removeExcessPages();
 
       case (final HistoricDelete historic):
@@ -376,6 +372,9 @@ class EditorState extends State<Editor> {
           createPage(image.pageIndex);
           coreInfo.pages[image.pageIndex].images.add(image);
           image.newImage = true;
+        }
+        for (final textBox in historic.textBoxes) {
+          _restoreTextBox(textBox);
         }
 
       case (final HistoricPageDelete historic):
@@ -463,14 +462,30 @@ class EditorState extends State<Editor> {
             moveImageToPage(image, historic.pageIndex, historic.prevPageIndex);
           }
         }
+        for (final textBox in historic.textBoxes) {
+          textBox.rect = .fromLTRB(
+            textBox.rect.left - historic.offset.left,
+            textBox.rect.top - historic.offset.top,
+            textBox.rect.right - historic.offset.right,
+            textBox.rect.bottom - historic.offset.bottom,
+          );
+          if (historic.pageIndex != historic.prevPageIndex) {
+            moveTextBoxToPage(
+              textBox,
+              historic.pageIndex,
+              historic.prevPageIndex,
+            );
+          }
+        }
 
       case (final HistoricQuillChange historic):
-        final quill = coreInfo.pages[historic.pageIndex].quill;
-        quill.controller.undo();
+        _restoreTextBox(historic.textBox);
+        historic.textBox.quill.controller.undo();
+        _removeTextBoxIfEmptyAndUnfocused(historic.textBox);
 
       case (final HistoricQuillReverseChange historic):
-        final quill = coreInfo.pages[historic.pageIndex].quill;
-        quill.controller.redo();
+        _restoreTextBox(historic.textBox);
+        historic.textBox.quill.controller.redo();
 
       case (final HistoricColorChange historic):
         for (final entry in historic.colorChanges.entries) {
@@ -657,6 +672,9 @@ class EditorState extends State<Editor> {
         for (final image in select.selectResult.images) {
           image.dstRect = image.dstRect.shift(offset);
         }
+        for (final textBox in select.selectResult.textBoxes) {
+          textBox.shift(offset);
+        }
         select.selectResult.path = select.selectResult.path.shift(offset);
 
         if (pageOffset != 0) {
@@ -736,24 +754,42 @@ class EditorState extends State<Editor> {
     return true;
   }
 
-  /// If [image] was dropped with its centre past the bottom (or top) of its
-  /// page, moves it to the next (or previous) page, keeping it in the same
-  /// place on screen.
-  ///
-  /// Returns how far [image.dstRect] shifted in page coordinates, so the
-  /// move can be recorded for undo, or null if the image stayed on its page.
-  Offset? moveImageOverPageBreak(EditorImage image) {
-    final oldIndex = image.pageIndex;
-    if (oldIndex < 0 || oldIndex >= coreInfo.pages.length) return null;
-    final oldPage = coreInfo.pages[oldIndex];
-    if (identical(oldPage.backgroundImage, image)) return null;
+  bool moveTextBoxToPage(
+    EditorTextBox textBox,
+    int pageIndexOrig,
+    int pageIndexDest,
+  ) {
+    if (pageIndexOrig == pageIndexDest) return false;
+    if (pageIndexOrig < 0 || pageIndexOrig > coreInfo.pages.length - 1) {
+      return false;
+    }
+    if (pageIndexDest < 0 || pageIndexDest > coreInfo.pages.length - 1) {
+      return false;
+    }
+    coreInfo.pages[pageIndexOrig].textBoxes.remove(textBox);
+    textBox.pageIndex = pageIndexDest;
+    coreInfo.pages[pageIndexDest].textBoxes.add(textBox);
+    return true;
+  }
 
-    final centerY = image.dstRect.center.dy;
+  /// Works out where [rect] belongs if it was dropped with its centre past
+  /// the bottom (or top) of page [pageIndex]: the next (or previous) page,
+  /// at the same place on screen.
+  ///
+  /// Returns null if it stays on its page.
+  ({int pageIndex, Offset topLeft})? _targetOverPageBreak(
+    Rect rect,
+    int pageIndex,
+  ) {
+    if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return null;
+    final oldPage = coreInfo.pages[pageIndex];
+
+    final centerY = rect.center.dy;
     final int newIndex;
     if (centerY > oldPage.size.height) {
-      newIndex = oldIndex + 1;
+      newIndex = pageIndex + 1;
     } else if (centerY < 0) {
-      newIndex = oldIndex - 1;
+      newIndex = pageIndex - 1;
     } else {
       return null;
     }
@@ -770,36 +806,66 @@ class EditorState extends State<Editor> {
         newBox != null &&
         oldBox.attached &&
         newBox.attached) {
-      newTopLeft = newBox.globalToLocal(
-        oldBox.localToGlobal(image.dstRect.topLeft),
-      );
+      newTopLeft = newBox.globalToLocal(oldBox.localToGlobal(rect.topLeft));
     } else {
       // Not laid out yet: pages are stacked with a fixed gap between them.
-      final dy = newIndex > oldIndex
+      final dy = newIndex > pageIndex
           ? -(oldPage.size.height + Editor.gapBetweenPages)
           : newPage.size.height + Editor.gapBetweenPages;
-      newTopLeft = image.dstRect.topLeft.translate(0, dy);
+      newTopLeft = rect.topLeft.translate(0, dy);
     }
 
-    // Keep at least 5% of the image on the new page, as CanvasImage does.
+    // Keep at least 5% on the new page, as CanvasImage does.
     final fivePercent = min(
       newPage.size.width * 0.05,
       newPage.size.height * 0.05,
     );
-    final size = image.dstRect.size;
     newTopLeft = Offset(
       newTopLeft.dx
-          .clamp(fivePercent - size.width, newPage.size.width - fivePercent)
+          .clamp(fivePercent - rect.width, newPage.size.width - fivePercent)
           .toDouble(),
       newTopLeft.dy
-          .clamp(fivePercent - size.height, newPage.size.height - fivePercent)
+          .clamp(fivePercent - rect.height, newPage.size.height - fivePercent)
           .toDouble(),
     );
+    return (pageIndex: newIndex, topLeft: newTopLeft);
+  }
 
-    final shift = newTopLeft - image.dstRect.topLeft;
+  /// If [image] was dropped with its centre past the bottom (or top) of its
+  /// page, moves it to the next (or previous) page, keeping it in the same
+  /// place on screen.
+  ///
+  /// Returns how far [image.dstRect] shifted in page coordinates, so the
+  /// move can be recorded for undo, or null if the image stayed on its page.
+  Offset? moveImageOverPageBreak(EditorImage image) {
+    final oldIndex = image.pageIndex;
+    if (oldIndex < 0 || oldIndex >= coreInfo.pages.length) return null;
+    if (identical(coreInfo.pages[oldIndex].backgroundImage, image)) {
+      return null;
+    }
+
+    final target = _targetOverPageBreak(image.dstRect, oldIndex);
+    if (target == null) return null;
+
+    final shift = target.topLeft - image.dstRect.topLeft;
     setState(() {
-      image.dstRect = newTopLeft & size;
-      moveImageToPage(image, oldIndex, newIndex);
+      image.dstRect = target.topLeft & image.dstRect.size;
+      moveImageToPage(image, oldIndex, target.pageIndex);
+    });
+    removeExcessPages();
+    return shift;
+  }
+
+  /// Like [moveImageOverPageBreak], for a text box.
+  Offset? moveTextBoxOverPageBreak(EditorTextBox textBox) {
+    final oldIndex = textBox.pageIndex;
+    final target = _targetOverPageBreak(textBox.rect, oldIndex);
+    if (target == null) return null;
+
+    final shift = target.topLeft - textBox.rect.topLeft;
+    setState(() {
+      textBox.rect = target.topLeft & textBox.rect.size;
+      moveTextBoxToPage(textBox, oldIndex, target.pageIndex);
     });
     removeExcessPages();
     return shift;
@@ -823,6 +889,9 @@ class EditorState extends State<Editor> {
       }
       for (final image in images) {
         moveImageToPage(image, oldPage, newPage);
+      }
+      for (final textBox in select.selectResult.textBoxes) {
+        moveTextBoxToPage(textBox, oldPage, newPage);
       }
       select.selectResult.pageIndex += pageOffset;
     });
@@ -868,6 +937,7 @@ class EditorState extends State<Editor> {
               prevPageIndex: select.selectResult.pageIndexStart!,
               strokes: select.selectResult.strokes,
               images: select.selectResult.images,
+              textBoxes: select.selectResult.textBoxes,
               offset: .fromLTRB(
                 moveOffset.dx,
                 moveOffset.dy,
@@ -879,7 +949,7 @@ class EditorState extends State<Editor> {
           select.selectResult.pageIndexStart = select.selectResult.pageIndex;
         } else {
           shouldSave = false;
-          select.onDragEnd(page.strokes, page.images);
+          select.onDragEnd(page.strokes, page.images, page.textBoxes);
 
           if (select.selectResult.isEmpty) {
             Select.currentSelect.unselect();
@@ -972,36 +1042,132 @@ class EditorState extends State<Editor> {
     autosaveAfterDelay();
   }
 
-  void listenToQuillChanges(QuillStruct quill, int pageIndex) {
+  /// Records a text box that was dragged or resized in select mode,
+  /// moving it to another page if it was dropped over a page break.
+  void onMoveTextBox(EditorTextBox textBox, Rect offset) {
+    final prevPageIndex = textBox.pageIndex;
+
+    // A pure move (not a resize) changes every edge by the same amount.
+    final isMove = offset.left == offset.right && offset.top == offset.bottom;
+    if (isMove) {
+      final shift = moveTextBoxOverPageBreak(textBox);
+      if (shift != null) offset = offset.shift(shift);
+    }
+
+    history.recordChange(
+      HistoricMove(
+        pageIndex: textBox.pageIndex,
+        prevPageIndex: prevPageIndex,
+        strokes: const [],
+        images: const [],
+        textBoxes: [textBox],
+        offset: offset,
+      ),
+    );
+    setState(() {});
+    autosaveAfterDelay();
+  }
+
+  /// In text mode, a tap on a page outside any text box.
+  ///
+  /// If a text box is being edited, this just stops editing it.
+  /// Otherwise it creates a new text box at [position] and focuses it.
+  void onTapPageForText(int pageIndex, Offset position) {
+    if (coreInfo.readOnly) return;
+
+    final focused = _focusedTextBox();
+    if (focused != null) {
+      focused.quill.focusNode.unfocus();
+      return;
+    }
+
+    final page = coreInfo.pages[pageIndex];
+    final width = min(
+      EditorTextBox.defaultWidth,
+      max(EditorTextBox.minWidth, page.size.width - position.dx),
+    );
+    final textBox = EditorTextBox(
+      pageIndex: pageIndex,
+      rect: Rect.fromLTWH(
+        position.dx.clamp(0, page.size.width - width).toDouble(),
+        // Put the first line of text where the tap was.
+        (position.dy - EditorTextBox.minHeight / 2)
+            .clamp(0, page.size.height - EditorTextBox.minHeight)
+            .toDouble(),
+        width,
+        EditorTextBox.minHeight,
+      ),
+    );
+    listenToTextBox(textBox);
+    setState(() => page.textBoxes.add(textBox));
+
+    // Focus once the box is on screen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      textBox.quill.focusNode.requestFocus();
+      quillFocus.value = textBox.quill;
+    });
+  }
+
+  EditorTextBox? _focusedTextBox() {
+    for (final page in coreInfo.pages) {
+      for (final textBox in page.textBoxes) {
+        if (textBox.quill.focusNode.hasFocus) return textBox;
+      }
+    }
+    return null;
+  }
+
+  /// Puts [textBox] back on its page if it was removed, e.g. for being
+  /// empty, so undo and redo can change its text.
+  void _restoreTextBox(EditorTextBox textBox) {
+    createPage(textBox.pageIndex);
+    final page = coreInfo.pages[textBox.pageIndex];
+    if (!page.textBoxes.contains(textBox)) page.textBoxes.add(textBox);
+  }
+
+  /// Empty text boxes are removed once they're no longer being edited.
+  void _removeTextBoxIfEmptyAndUnfocused(EditorTextBox textBox) {
+    if (!textBox.isEmpty || textBox.quill.focusNode.hasFocus) return;
+    if (textBox.pageIndex < 0 || textBox.pageIndex >= coreInfo.pages.length) {
+      return;
+    }
+    final page = coreInfo.pages[textBox.pageIndex];
+    if (!page.textBoxes.remove(textBox)) return;
+    if (quillFocus.value == textBox.quill) quillFocus.value = null;
+    removeExcessPages();
+    if (mounted) setState(() {});
+  }
+
+  /// Records [textBox]'s text changes in the history and tracks its focus.
+  void listenToTextBox(EditorTextBox textBox) {
+    final quill = textBox.quill;
     quill.changeSubscription?.cancel();
     quill.changeSubscription = quill.controller.changes.listen((event) {
       final undoRedoButtonsNeedUpdating = !history.canUndo || history.canRedo;
-      _addQuillChangeToHistory(
-        quill: quill,
-        pageIndex: pageIndex,
-        event: event,
-      );
-      createPage(pageIndex); // create empty last page
+      _addQuillChangeToHistory(textBox: textBox, event: event);
+      createPage(textBox.pageIndex); // create empty last page
       if (undoRedoButtonsNeedUpdating) {
         setState(() {});
       }
       autosaveAfterDelay();
     });
-    quill.focusNode.addListener(_onQuillFocusChange);
+    quill.focusNode.addListener(() => _onTextBoxFocusChange(textBox));
   }
 
-  void _onQuillFocusChange() {
-    for (final page in coreInfo.pages) {
-      if (!page.quill.focusNode.hasFocus) continue;
-      quillFocus.value = page.quill;
+  void _onTextBoxFocusChange(EditorTextBox textBox) {
+    if (textBox.quill.focusNode.hasFocus) {
+      quillFocus.value = textBox.quill;
+    } else {
+      _removeTextBoxIfEmptyAndUnfocused(textBox);
     }
   }
 
   void _addQuillChangeToHistory({
-    required QuillStruct quill,
-    required int pageIndex,
+    required EditorTextBox textBox,
     required flutter_quill.DocChange event,
   }) {
+    final quill = textBox.quill;
     final eventWasUndo = quill.controller.hasRedo;
     if (eventWasUndo) return;
 
@@ -1010,7 +1176,7 @@ class EditorState extends State<Editor> {
     if (history.canUndo && !history.canRedo) {
       final lastChange = history.peekUndo();
       if (lastChange is HistoricQuillChange &&
-          lastChange.pageIndex == pageIndex &&
+          lastChange.textBox == textBox &&
           lastChange.quillChange.before == event.before) {
         // Remove the last change, to be replaced.
         // This only pops it from the list; [this.undo] is not called.
@@ -1019,7 +1185,7 @@ class EditorState extends State<Editor> {
     }
 
     history.recordChange(
-      HistoricQuillChange(pageIndex: pageIndex, quillChange: event),
+      HistoricQuillChange(textBox: textBox, quillChange: event),
     );
   }
 
@@ -1430,7 +1596,6 @@ class EditorState extends State<Editor> {
         ),
       );
       coreInfo.pages.insert(pageIndex, page);
-      listenToQuillChanges(page.quill, pageIndex);
       newPages.add(page);
     }
 
@@ -1657,12 +1822,21 @@ class EditorState extends State<Editor> {
                   ..dstRect.shift(duplicationFeedbackOffset);
               }).toList();
 
+              final duplicatedTextBoxes = select.selectResult.textBoxes.map((
+                textBox,
+              ) {
+                return textBox.copy()..shift(duplicationFeedbackOffset);
+              }).toList();
+
               page.strokes.addAll(duplicatedStrokes);
               page.images.addAll(duplicatedImages);
+              page.textBoxes.addAll(duplicatedTextBoxes);
+              duplicatedTextBoxes.forEach(listenToTextBox);
 
               select.selectResult = select.selectResult.copyWith(
                 strokes: duplicatedStrokes,
                 images: duplicatedImages,
+                textBoxes: duplicatedTextBoxes,
                 path: select.selectResult.path.shift(duplicationFeedbackOffset),
               );
 
@@ -1670,6 +1844,7 @@ class EditorState extends State<Editor> {
                 HistoricAdd(
                   strokes: duplicatedStrokes,
                   images: duplicatedImages,
+                  textBoxes: duplicatedTextBoxes,
                 ),
               );
               autosaveAfterDelay();
@@ -1692,11 +1867,19 @@ class EditorState extends State<Editor> {
               for (final image in images) {
                 page.images.remove(image);
               }
+              final textBoxes = select.selectResult.textBoxes;
+              for (final textBox in textBoxes) {
+                page.textBoxes.remove(textBox);
+              }
 
               select.unselect();
 
               history.recordChange(
-                HistoricDelete(strokes: strokes, images: images),
+                HistoricDelete(
+                  strokes: strokes,
+                  images: images,
+                  textBoxes: textBoxes,
+                ),
               );
               autosaveAfterDelay();
             });
@@ -1742,17 +1925,12 @@ class EditorState extends State<Editor> {
           toggleTextEditing: () => setState(() {
             if (currentTool == Tool.textEditing) {
               currentTool = Pen.currentPen;
-              for (final page in coreInfo.pages) {
-                // unselect text, but maintain cursor position
-                page.quill.controller.moveCursorToPosition(
-                  page.quill.controller.selection.extentOffset,
-                );
-                page.quill.focusNode.unfocus();
-              }
+              _focusedTextBox()?.quill.focusNode.unfocus();
+              quillFocus.value = null;
             } else {
+              // Tap the page to add a text box, or a box to edit it.
               currentTool = Tool.textEditing;
-              quillFocus.value = coreInfo.pages[currentPageIndex].quill
-                ..focusNode.requestFocus();
+              quillFocus.value = null;
             }
           }),
           undo: undo,
@@ -2027,6 +2205,8 @@ class EditorState extends State<Editor> {
       textEditing: currentTool == Tool.textEditing,
       coreInfo: coreInfo,
       currentStroke: currentStroke,
+      onTapPageForText: onTapPageForText,
+      onMoveTextBox: onMoveTextBox,
       currentStrokeDetectedShape:
           currentTool is ShapePen && currentStroke != null
           ? ShapePen.detectedShape
@@ -2075,19 +2255,13 @@ class EditorState extends State<Editor> {
           images: page.images
               .map((image) => image.copy()..pageIndex += 1)
               .toList(),
-          quill: QuillStruct(
-            controller: flutter_quill.QuillController(
-              document: flutter_quill.Document.fromDelta(
-                page.quill.controller.document.toDelta(),
-              ),
-              selection: const TextSelection.collapsed(offset: 0),
-            ),
-            focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
-          ),
+          textBoxes: page.textBoxes
+              .map((textBox) => textBox.copy()..pageIndex += 1)
+              .toList(),
           backgroundImage: page.backgroundImage?.copy()?..pageIndex += 1,
         );
         coreInfo.pages.insert(pageIndex + 1, newPage);
-        listenToQuillChanges(newPage.quill, pageIndex + 1);
+        newPage.textBoxes.forEach(listenToTextBox);
         history.recordChange(
           HistoricPageInsert(pageIndex: pageIndex + 1, page: newPage),
         );
@@ -2111,7 +2285,6 @@ class EditorState extends State<Editor> {
     if (coreInfo.readOnly) return;
     final page = EditorPage();
     coreInfo.pages.insert(pageIndex + 1, page);
-    listenToQuillChanges(page.quill, pageIndex + 1);
     history.recordChange(
       HistoricPageInsert(pageIndex: pageIndex + 1, page: page),
     );
@@ -2124,11 +2297,17 @@ class EditorState extends State<Editor> {
     setState(() {
       final removedStrokes = page.strokes.toList();
       final removedImages = page.images.toList();
+      final removedTextBoxes = page.textBoxes.toList();
       page.strokes.clear();
       page.images.clear();
+      page.textBoxes.clear();
       removeExcessPages();
       history.recordChange(
-        HistoricDelete(strokes: removedStrokes, images: removedImages),
+        HistoricDelete(
+          strokes: removedStrokes,
+          images: removedImages,
+          textBoxes: removedTextBoxes,
+        ),
       );
       autosaveAfterDelay();
     });
@@ -2139,15 +2318,22 @@ class EditorState extends State<Editor> {
     setState(() {
       final removedStrokes = <Stroke>[];
       final removedImages = <EditorImage>[];
+      final removedTextBoxes = <EditorTextBox>[];
       for (final page in coreInfo.pages) {
         removedStrokes.addAll(page.strokes);
         removedImages.addAll(page.images);
+        removedTextBoxes.addAll(page.textBoxes);
         page.strokes.clear();
         page.images.clear();
+        page.textBoxes.clear();
       }
       removeExcessPages();
       history.recordChange(
-        HistoricDelete(strokes: removedStrokes, images: removedImages),
+        HistoricDelete(
+          strokes: removedStrokes,
+          images: removedImages,
+          textBoxes: removedTextBoxes,
+        ),
       );
     });
     autosaveAfterDelay();
