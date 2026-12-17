@@ -185,6 +185,11 @@ dev_dependencies:
   sentry_dart_plugin: ^3.1.1
 
 dependency_overrides:
+  # Fixes a stale page after dragging a picture or text box between
+  # pages: see packages/defer_pointer/README.md
+  defer_pointer:
+    path: packages/defer_pointer
+
   # https://github.com/GregoryConrad/native_toolchain_rust/issues/103
   native_toolchain_rust:
     git:

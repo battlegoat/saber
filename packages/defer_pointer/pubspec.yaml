@@ -1,0 +1,15 @@
+name: defer_pointer
+description: >-
+  Saber's patched copy of gskinner's defer_pointer 0.0.2
+  (https://github.com/gskinnerTeam/flutter-defer-pointer, MIT).
+version: 0.0.2+saber.1
+publish_to: none
+
+environment:
+  sdk: ">=2.12.0 <4.0.0"
+  flutter: ">=1.17.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  equatable: ^2.0.3
