@@ -62,6 +62,9 @@ class CanvasTextBox extends StatefulWidget {
   /// to switch to text mode and edit it.
   final void Function(EditorTextBox textBox)? onEdit;
 
+  /// The search match to highlight, set by the editor's search bar.
+  static final searchMatch = ValueNotifier<TextBoxSearchMatch?>(null);
+
   @override
   State<CanvasTextBox> createState() => _CanvasTextBoxState();
 }
@@ -86,6 +89,8 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
 
   /// The box's rect when the current drag started.
   Rect? dragStartRect;
+
+  final _stackKey = GlobalKey();
 
   EditorTextBox get textBox => widget.textBox;
 
@@ -218,6 +223,7 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
           }
         },
         child: Stack(
+          key: _stackKey,
           clipBehavior: Clip.none,
           children: [
             ConstrainedBox(
@@ -231,6 +237,25 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
                 child: IgnorePointer(
                   ignoring: !widget.textEditing || widget.readOnly,
                   child: editor,
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: IgnorePointer(
+                child: ValueListenableBuilder(
+                  valueListenable: CanvasTextBox.searchMatch,
+                  builder: (context, match, _) {
+                    if (match == null || match.textBox != textBox) {
+                      return const SizedBox.shrink();
+                    }
+                    return CustomPaint(
+                      painter: _SearchHighlightPainter(
+                        stackKey: _stackKey,
+                        match: match,
+                        color: Colors.orange.withValues(alpha: 0.45),
+                      ),
+                    );
+                  },
                 ),
               ),
             ),
@@ -360,4 +385,107 @@ class _RenderSizeReporter extends RenderProxyBox {
     super.performLayout();
     onHeight(size.height);
   }
+}
+
+/// A run of text in a text box found by the editor's search.
+class TextBoxSearchMatch {
+  const new({required this.textBox, required this.start, required this.end});
+
+  final EditorTextBox textBox;
+
+  /// Where the match starts and ends in the box's plain text.
+  final int start;
+  final int end;
+}
+
+/// Paints a highlight behind the words of a [TextBoxSearchMatch],
+/// using the laid-out text of the box's editor.
+class _SearchHighlightPainter extends CustomPainter {
+  new({
+    required this.stackKey,
+    required this.match,
+    required this.color,
+  });
+
+  final GlobalKey stackKey;
+  final TextBoxSearchMatch match;
+  final Color color;
+
+  static RenderEditor? _findEditor(RenderObject root) {
+    RenderEditor? found;
+    void visit(RenderObject child) {
+      if (found != null) return;
+      if (child is RenderEditor) {
+        found = child;
+      } else {
+        child.visitChildren(visit);
+      }
+    }
+
+    root.visitChildren(visit);
+    return found;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stack = stackKey.currentContext?.findRenderObject();
+    if (stack is! RenderBox || !stack.attached) return;
+    final editor = _findEditor(stack);
+    if (editor == null || !editor.attached || !editor.hasSize) return;
+
+    final length = match.textBox.quill.controller.document.length;
+    final start = match.start.clamp(0, length - 1);
+    final end = match.end.clamp(start, length - 1);
+    if (end <= start) return;
+
+    final Rect startCaret, endCaret;
+    try {
+      startCaret = editor.getLocalRectForCaret(TextPosition(offset: start));
+      endCaret = editor.getLocalRectForCaret(TextPosition(offset: end));
+    } catch (_) {
+      return; // not laid out yet
+    }
+
+    final width = editor.size.width;
+    final rects = <Rect>[];
+    if ((startCaret.top - endCaret.top).abs() < 1) {
+      rects.add(
+        Rect.fromLTRB(
+          startCaret.left,
+          startCaret.top,
+          endCaret.left,
+          startCaret.bottom,
+        ),
+      );
+    } else {
+      // The match wraps onto more lines.
+      rects.add(
+        Rect.fromLTRB(
+          startCaret.left,
+          startCaret.top,
+          width,
+          startCaret.bottom,
+        ),
+      );
+      if (endCaret.top > startCaret.bottom) {
+        rects.add(Rect.fromLTRB(0, startCaret.bottom, width, endCaret.top));
+      }
+      rects.add(Rect.fromLTRB(0, endCaret.top, endCaret.left, endCaret.bottom));
+    }
+
+    final transform = editor.getTransformTo(stack);
+    final paint = Paint()..color = color;
+    for (final rect in rects) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          MatrixUtils.transformRect(transform, rect).inflate(1),
+          const Radius.circular(2),
+        ),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SearchHighlightPainter oldDelegate) => true;
 }

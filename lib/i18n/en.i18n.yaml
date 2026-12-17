@@ -268,6 +268,20 @@ update:
   update: Update
   downloadNotAvailableYet: The download isn't available yet for your platform. Please check back shortly.
 editor:
+  search:
+    open: Search text boxes
+    hint: Search text boxes
+    noMatches: No matches
+    matchCount: '$current of $total'
+    previous: Previous match (Shift Enter)
+    next: Next match (Enter)
+    close: Close search (Esc)
+  fontPanel:
+    open: Font and size
+    font: Font
+    size: 'Size: $size'
+    defaultFont: '$font (default)'
+    defaultSize: Default
   toolbar:
     toggleColors: Toggle colors (Ctrl C)
     select: Select

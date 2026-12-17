@@ -16,6 +16,7 @@ import 'package:saber/components/toolbar/export_bar.dart';
 import 'package:saber/components/toolbar/pen_modal.dart';
 import 'package:saber/components/toolbar/selection_bar.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
+import 'package:saber/components/toolbar/text_font_panel.dart';
 import 'package:saber/components/toolbar/toolbar_button.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
@@ -100,6 +101,7 @@ class Toolbar extends StatefulWidget {
 class _ToolbarState extends State<Toolbar> {
   ValueNotifier<bool> showExportOptions = ValueNotifier(false);
   ValueNotifier<bool> showColorOptions = ValueNotifier(false);
+  ValueNotifier<bool> showFontOptions = ValueNotifier(false);
   ValueNotifier<ToolOptions> toolOptionsType = ValueNotifier(ToolOptions.hide);
 
   @override
@@ -314,22 +316,56 @@ class _ToolbarState extends State<Toolbar> {
             maintainState: false,
             collapsed: !widget.textEditing || quill == null,
             child: quill != null
-                ? QuillSimpleToolbar(
-                    controller: quill.controller,
-                    config: QuillSimpleToolbarConfig(
-                      axis: isToolbarVertical ? .vertical : .horizontal,
-                      buttonOptions: QuillSimpleToolbarButtonOptions(
-                        base: QuillToolbarBaseButtonOptions(
-                          iconTheme: iconTheme,
+                // Clicks here mustn't take focus from the text box,
+                // so formatting applies to its selection.
+                ? TextFieldTapRegion(
+                    child: Flex(
+                      direction: isToolbarVertical ? .horizontal : .vertical,
+                      mainAxisSize: .min,
+                      children: [
+                        ValueListenableBuilder(
+                          valueListenable: showFontOptions,
+                          builder: (context, showFontOptions, _) => Collapsible(
+                            axis: isToolbarVertical ? .horizontal : .vertical,
+                            maintainState: false,
+                            collapsed: !showFontOptions,
+                            child: TextFontPanel(
+                              controller: quill.controller,
+                              vertical: isToolbarVertical,
+                            ),
+                          ),
                         ),
-                      ),
-                      // scrollable on Android and iOS
-                      multiRowsDisplay: !Platform.isAndroid && !Platform.isIOS,
-                      showUndo: false,
-                      showRedo: false,
-                      showFontSize: false,
-                      showFontFamily: false,
-                      showClearFormat: false,
+                        QuillSimpleToolbar(
+                          controller: quill.controller,
+                          config: QuillSimpleToolbarConfig(
+                            axis: isToolbarVertical ? .vertical : .horizontal,
+                            buttonOptions: QuillSimpleToolbarButtonOptions(
+                              base: QuillToolbarBaseButtonOptions(
+                                iconTheme: iconTheme,
+                              ),
+                            ),
+                            // scrollable on Android and iOS
+                            multiRowsDisplay:
+                                !Platform.isAndroid && !Platform.isIOS,
+                            showUndo: false,
+                            showRedo: false,
+                            showFontSize: false,
+                            showFontFamily: false,
+                            showClearFormat: false,
+                            // Search is in the editor's top bar instead,
+                            // and covers every text box.
+                            showSearchButton: false,
+                            customButtons: [
+                              QuillToolbarCustomButtonOptions(
+                                icon: const Icon(Icons.format_size),
+                                tooltip: t.editor.fontPanel.open,
+                                onPressed: () => showFontOptions.value =
+                                    !showFontOptions.value,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   )
                 : const SizedBox.shrink(),

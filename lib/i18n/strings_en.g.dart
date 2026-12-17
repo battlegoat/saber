@@ -304,6 +304,8 @@ class Translations$editor$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+	late final Translations$editor$search$en search = Translations$editor$search$en.internal(_root);
+	late final Translations$editor$fontPanel$en fontPanel = Translations$editor$fontPanel$en.internal(_root);
 	late final Translations$editor$toolbar$en toolbar = Translations$editor$toolbar$en.internal(_root);
 	late final Translations$editor$pens$en pens = Translations$editor$pens$en.internal(_root);
 	late final Translations$editor$penOptions$en penOptions = Translations$editor$penOptions$en.internal(_root);
@@ -1046,6 +1048,60 @@ class Translations$profile$faq$3$en {
 
 	/// en: 'Tap on the "Delete account" button above, and login if needed. If you are using the official Saber server, your account will be deleted after a 1 week grace period. You can contact me at adilhanney@disroot.org during this period to cancel the deletion. If you are using a third party server, there might not be an option to delete your account: you'll need to consult the server's privacy policy for more information.'
 	String get a => 'Tap on the "${_root.profile.quickLinks.deleteAccount}" button above, and login if needed.\nIf you are using the official Saber server, your account will be deleted after a 1 week grace period. You can contact me at adilhanney@disroot.org during this period to cancel the deletion.\nIf you are using a third party server, there might not be an option to delete your account: you\'ll need to consult the server\'s privacy policy for more information.';
+}
+
+// Path: editor.search
+class Translations$editor$search$en {
+	Translations$editor$search$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Search text boxes'
+	String get open => 'Search text boxes';
+
+	/// en: 'Search text boxes'
+	String get hint => 'Search text boxes';
+
+	/// en: 'No matches'
+	String get noMatches => 'No matches';
+
+	/// en: '$current of $total'
+	String matchCount({required Object current, required Object total}) => '${current} of ${total}';
+
+	/// en: 'Previous match (Shift Enter)'
+	String get previous => 'Previous match (Shift Enter)';
+
+	/// en: 'Next match (Enter)'
+	String get next => 'Next match (Enter)';
+
+	/// en: 'Close search (Esc)'
+	String get close => 'Close search (Esc)';
+}
+
+// Path: editor.fontPanel
+class Translations$editor$fontPanel$en {
+	Translations$editor$fontPanel$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Font and size'
+	String get open => 'Font and size';
+
+	/// en: 'Font'
+	String get font => 'Font';
+
+	/// en: 'Size: $size'
+	String size({required Object size}) => 'Size: ${size}';
+
+	/// en: '$font (default)'
+	String defaultFont({required Object font}) => '${font} (default)';
+
+	/// en: 'Default'
+	String get defaultSize => 'Default';
 }
 
 // Path: editor.toolbar

@@ -20,6 +20,7 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
+import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
@@ -1143,6 +1144,217 @@ class EditorState extends State<Editor> {
       textBox.quill.focusNode.requestFocus();
       quillFocus.value = textBox.quill;
     });
+  }
+
+  /// Whether the search bar is showing in place of the title.
+  var _searching = false;
+  final _searchController = TextEditingController();
+  final _searchFocusNode = FocusNode(debugLabel: 'Text box search');
+  List<TextBoxSearchMatch> _searchMatches = const [];
+  var _searchIndex = -1;
+
+  void openSearch() {
+    if (_searching) {
+      _searchFocusNode.requestFocus();
+      _searchController.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _searchController.text.length,
+      );
+      return;
+    }
+    setState(() => _searching = true);
+  }
+
+  void closeSearch() {
+    CanvasTextBox.searchMatch.value = null;
+    setState(() {
+      _searching = false;
+      _searchController.clear();
+      _searchMatches = const [];
+      _searchIndex = -1;
+    });
+  }
+
+  /// Every place [query] appears in a text box, in reading order:
+  /// page by page, then top to bottom and left to right on the page.
+  /// Case is ignored.
+  @visibleForTesting
+  List<TextBoxSearchMatch> findInTextBoxes(String query) {
+    final needle = query.toLowerCase();
+    if (needle.isEmpty) return const [];
+    final matches = <TextBoxSearchMatch>[];
+    for (final page in coreInfo.pages) {
+      final boxes = [...page.textBoxes]
+        ..sort((a, b) {
+          final byTop = a.rect.top.compareTo(b.rect.top);
+          return byTop != 0 ? byTop : a.rect.left.compareTo(b.rect.left);
+        });
+      for (final textBox in boxes) {
+        final text = textBox.quill.controller.document
+            .toPlainText()
+            .toLowerCase();
+        var start = text.indexOf(needle);
+        while (start >= 0) {
+          matches.add(
+            TextBoxSearchMatch(
+              textBox: textBox,
+              start: start,
+              end: start + needle.length,
+            ),
+          );
+          start = text.indexOf(needle, start + needle.length);
+        }
+      }
+    }
+    return matches;
+  }
+
+  void _onSearchChanged(String query) {
+    final matches = findInTextBoxes(query);
+    // Start from the first match on or after the page being looked at.
+    final page = currentPageIndex;
+    var index = matches.indexWhere((m) => m.textBox.pageIndex >= page);
+    if (index < 0 && matches.isNotEmpty) index = 0;
+    setState(() {
+      _searchMatches = matches;
+      _searchIndex = index;
+    });
+    _showSearchMatch();
+  }
+
+  /// Goes to the next match, or the previous one if [forward] is false,
+  /// wrapping around at the ends.
+  void stepSearch({bool forward = true}) {
+    if (_searchMatches.isEmpty) return;
+    final count = _searchMatches.length;
+    setState(() {
+      _searchIndex = (_searchIndex + (forward ? 1 : -1)) % count;
+      if (_searchIndex < 0) _searchIndex += count;
+    });
+    _showSearchMatch();
+  }
+
+  void _showSearchMatch() {
+    if (_searchIndex < 0 || _searchIndex >= _searchMatches.length) {
+      CanvasTextBox.searchMatch.value = null;
+      return;
+    }
+    final match = _searchMatches[_searchIndex];
+    CanvasTextBox.searchMatch.value = match;
+    _scrollToTextBox(match.textBox);
+  }
+
+  /// Scrolls (keeping the zoom) so [textBox] is on screen,
+  /// unless it already is.
+  void _scrollToTextBox(EditorTextBox textBox, {bool retry = true}) {
+    if (!mounted) return;
+    final pageIndex = textBox.pageIndex;
+    if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return;
+    final pageBox = coreInfo.pages[pageIndex].renderBox;
+    final canvasBox = _canvasGestureDetectorKey.currentContext
+        ?.findRenderObject();
+    if (pageBox == null ||
+        !pageBox.attached ||
+        canvasBox is! RenderBox ||
+        !canvasBox.attached) {
+      // The page isn't laid out (e.g. far off screen): jump to it first.
+      if (!retry) return;
+      CanvasGestureDetector.scrollToPage(
+        pageIndex: pageIndex,
+        pages: coreInfo.pages,
+        screenWidth: MediaQuery.sizeOf(context).width,
+        transformationController: _transformationController,
+      );
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _scrollToTextBox(textBox, retry: false),
+      );
+      return;
+    }
+
+    final topLeft = canvasBox.globalToLocal(
+      pageBox.localToGlobal(textBox.rect.topLeft),
+    );
+    final bottomRight = canvasBox.globalToLocal(
+      pageBox.localToGlobal(textBox.rect.bottomRight),
+    );
+    final view = canvasBox.size;
+    var dx = 0.0, dy = 0.0;
+    if (topLeft.dy < view.height * 0.1 || topLeft.dy > view.height * 0.7) {
+      dy = view.height / 3 - topLeft.dy;
+    }
+    if (topLeft.dx < 0 || bottomRight.dx > view.width) {
+      final boxWidth = bottomRight.dx - topLeft.dx;
+      dx = boxWidth < view.width
+          ? (view.width - boxWidth) / 2 - topLeft.dx
+          : 16 - topLeft.dx;
+    }
+    if (dx == 0 && dy == 0) return;
+    _transformationController.value = _transformationController.value.clone()
+      ..leftTranslateByDouble(dx, dy, 0, 1);
+  }
+
+  Widget _searchField(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): closeSearch,
+        const SingleActivator(LogicalKeyboardKey.enter, shift: true): () =>
+            stepSearch(forward: false),
+        const SingleActivator(LogicalKeyboardKey.enter): stepSearch,
+        const SingleActivator(LogicalKeyboardKey.numpadEnter): stepSearch,
+      },
+      child: TextField(
+        controller: _searchController,
+        focusNode: _searchFocusNode,
+        autofocus: true,
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          hintText: t.editor.search.hint,
+        ),
+        textInputAction: TextInputAction.search,
+        onChanged: _onSearchChanged,
+        onSubmitted: (_) {
+          stepSearch();
+          _searchFocusNode.requestFocus();
+        },
+      ),
+    );
+  }
+
+  List<Widget> _searchActions() {
+    final hasQuery = _searchController.text.isNotEmpty;
+    return [
+      if (hasQuery)
+        Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Text(
+              _searchMatches.isEmpty
+                  ? t.editor.search.noMatches
+                  : t.editor.search.matchCount(
+                      current: _searchIndex + 1,
+                      total: _searchMatches.length,
+                    ),
+            ),
+          ),
+        ),
+      IconButton(
+        icon: const Icon(Icons.keyboard_arrow_up),
+        tooltip: t.editor.search.previous,
+        onPressed: _searchMatches.isEmpty
+            ? null
+            : () => stepSearch(forward: false),
+      ),
+      IconButton(
+        icon: const Icon(Icons.keyboard_arrow_down),
+        tooltip: t.editor.search.next,
+        onPressed: _searchMatches.isEmpty ? null : stepSearch,
+      ),
+      IconButton(
+        icon: const Icon(Icons.close),
+        tooltip: t.editor.search.close,
+        onPressed: closeSearch,
+      ),
+    ];
   }
 
   /// Switches to text mode and starts editing [textBox],
@@ -2371,7 +2583,9 @@ class EditorState extends State<Editor> {
             ? null
             : AppBar(
                 toolbarHeight: kToolbarHeight,
-                title: widget.customTitle != null
+                title: _searching
+                    ? _searchField(context)
+                    : widget.customTitle != null
                     ? Text(widget.customTitle!)
                     : Form(
                         key: _filenameFormKey,
@@ -2390,58 +2604,69 @@ class EditorState extends State<Editor> {
                   savingState: savingState,
                   triggerSave: saveToFile,
                 ),
-                actions: [
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.insert_page_break,
-                      cupertinoIcon: CupertinoIcons.add,
-                    ),
-                    tooltip: t.editor.menu.insertPage,
-                    onPressed: () => setState(() {
-                      final currentPageIndex = this.currentPageIndex;
-                      insertPageAfter(currentPageIndex);
-                      CanvasGestureDetector.scrollToPage(
-                        pageIndex: currentPageIndex + 1,
-                        pages: coreInfo.pages,
-                        screenWidth: MediaQuery.sizeOf(context).width,
-                        transformationController: _transformationController,
-                      );
-                    }),
-                  ),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.grid_view,
-                      cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
-                    ),
-                    tooltip: t.editor.pages,
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) => AdaptiveAlertDialog(
-                          title: Text(t.editor.pages),
-                          content: pageManager(context),
-                          actions: const [],
+                actions: _searching
+                    ? _searchActions()
+                    : [
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.search,
+                            cupertinoIcon: CupertinoIcons.search,
+                          ),
+                          tooltip: t.editor.search.open,
+                          onPressed: openSearch,
                         ),
-                      );
-                    },
-                  ),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.more_vert,
-                      cupertinoIcon: CupertinoIcons.ellipsis_vertical,
-                    ),
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        builder: (context) => bottomSheet(context),
-                        isScrollControlled: true,
-                        showDragHandle: true,
-                        backgroundColor: colorScheme.surface,
-                        constraints: const BoxConstraints(maxWidth: 500),
-                      );
-                    },
-                  ),
-                ],
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.insert_page_break,
+                            cupertinoIcon: CupertinoIcons.add,
+                          ),
+                          tooltip: t.editor.menu.insertPage,
+                          onPressed: () => setState(() {
+                            final currentPageIndex = this.currentPageIndex;
+                            insertPageAfter(currentPageIndex);
+                            CanvasGestureDetector.scrollToPage(
+                              pageIndex: currentPageIndex + 1,
+                              pages: coreInfo.pages,
+                              screenWidth: MediaQuery.sizeOf(context).width,
+                              transformationController:
+                                  _transformationController,
+                            );
+                          }),
+                        ),
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.grid_view,
+                            cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
+                          ),
+                          tooltip: t.editor.pages,
+                          onPressed: () {
+                            showDialog(
+                              context: context,
+                              builder: (context) => AdaptiveAlertDialog(
+                                title: Text(t.editor.pages),
+                                content: pageManager(context),
+                                actions: const [],
+                              ),
+                            );
+                          },
+                        ),
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.more_vert,
+                            cupertinoIcon: CupertinoIcons.ellipsis_vertical,
+                          ),
+                          onPressed: () {
+                            showModalBottomSheet(
+                              context: context,
+                              builder: (context) => bottomSheet(context),
+                              isScrollControlled: true,
+                              showDragHandle: true,
+                              backgroundColor: colorScheme.surface,
+                              constraints: const BoxConstraints(maxWidth: 500),
+                            );
+                          },
+                        ),
+                      ],
               ),
         body: body,
         floatingActionButton:
@@ -2774,6 +2999,10 @@ class EditorState extends State<Editor> {
     _lastSeenPointerCountTimer?.cancel();
 
     _removeKeybindings();
+
+    CanvasTextBox.searchMatch.value = null;
+    _searchController.dispose();
+    _searchFocusNode.dispose();
 
     // manually save pen properties since the listeners don't fire if a property is changed
     stows.lastFountainPenOptions.notifyListeners();
