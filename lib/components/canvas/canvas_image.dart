@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:defer_pointer/defer_pointer.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/canvas_image_dialog.dart';
@@ -115,8 +116,33 @@ class _CanvasImageState extends State<CanvasImage> {
     }
 
     CanvasImage.activeListener.addListener(disableActive);
+    // Redraw when the picture changes on its own, e.g. a new picture
+    // getting its size once it has loaded.
+    widget.image.addListener(_onImageChanged);
 
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(covariant CanvasImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.image, widget.image)) {
+      oldWidget.image.removeListener(_onImageChanged);
+      widget.image.addListener(_onImageChanged);
+    }
+  }
+
+  void _onImageChanged() {
+    if (!mounted) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      // Changed while building: redraw after this frame.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
   }
 
   void disableActive() {
@@ -300,6 +326,7 @@ class _CanvasImageState extends State<CanvasImage> {
     CanvasImage.setItemActive(widget.image, false);
     widget.image.loadOut();
     CanvasImage.activeListener.removeListener(disableActive);
+    widget.image.removeListener(_onImageChanged);
     super.dispose();
   }
 

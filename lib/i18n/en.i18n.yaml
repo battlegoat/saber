@@ -276,6 +276,10 @@ update:
   update: Update
   downloadNotAvailableYet: The download isn't available yet for your platform. Please check back shortly.
 editor:
+  photoSource:
+    camera: Take a photo
+    files: Choose pictures
+    cameraFailed: Couldn't take a photo
   ocr:
     claudeFailed: 'OCR with Claude failed: $error'
     turnedOffAfterCrash: Saber closed unexpectedly while reading handwriting, so OCR has been turned off. You can turn it back on in Settings.

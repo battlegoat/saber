@@ -304,6 +304,7 @@ class Translations$editor$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+	late final Translations$editor$photoSource$en photoSource = Translations$editor$photoSource$en.internal(_root);
 	late final Translations$editor$ocr$en ocr = Translations$editor$ocr$en.internal(_root);
 	late final Translations$editor$search$en search = Translations$editor$search$en.internal(_root);
 	late final Translations$editor$fontPanel$en fontPanel = Translations$editor$fontPanel$en.internal(_root);
@@ -1073,6 +1074,24 @@ class Translations$profile$faq$3$en {
 
 	/// en: 'Tap on the "Delete account" button above, and login if needed. If you are using the official Saber server, your account will be deleted after a 1 week grace period. You can contact me at adilhanney@disroot.org during this period to cancel the deletion. If you are using a third party server, there might not be an option to delete your account: you'll need to consult the server's privacy policy for more information.'
 	String get a => 'Tap on the "${_root.profile.quickLinks.deleteAccount}" button above, and login if needed.\nIf you are using the official Saber server, your account will be deleted after a 1 week grace period. You can contact me at adilhanney@disroot.org during this period to cancel the deletion.\nIf you are using a third party server, there might not be an option to delete your account: you\'ll need to consult the server\'s privacy policy for more information.';
+}
+
+// Path: editor.photoSource
+class Translations$editor$photoSource$en {
+	Translations$editor$photoSource$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Take a photo'
+	String get camera => 'Take a photo';
+
+	/// en: 'Choose pictures'
+	String get files => 'Choose pictures';
+
+	/// en: 'Couldn't take a photo'
+	String get cameraFailed => 'Couldn\'t take a photo';
 }
 
 // Path: editor.ocr

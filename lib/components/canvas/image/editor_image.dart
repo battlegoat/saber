@@ -97,6 +97,11 @@ sealed class EditorImage extends ChangeNotifier {
   /// Ignored for background images.
   int quarterTurns;
 
+  /// For a new picture without a size yet: whether [dstRect]'s top left
+  /// is where its centre goes (instead of its top left) once it loads and
+  /// knows its size. Not saved.
+  var placeCentered = false;
+
   /// Turns the picture a quarter turn clockwise about its centre.
   void rotateClockwise() {
     quarterTurns = (quarterTurns + 1) % 4;
@@ -275,12 +280,14 @@ sealed class EditorImage extends ChangeNotifier {
   /// so it fits on the page.
   @protected
   Rect placeNewImage(Size size) {
-    var topLeft = dstRect.topLeft;
+    var topLeft = placeCentered
+        ? dstRect.topLeft - size.center(Offset.zero)
+        : dstRect.topLeft;
     final pageSize = this.pageSize;
     if (pageSize != null && pageSize.isFinite) {
       topLeft = Offset(
-        min(topLeft.dx, max(0.0, pageSize.width - size.width)),
-        min(topLeft.dy, max(0.0, pageSize.height - size.height)),
+        max(0.0, min(topLeft.dx, pageSize.width - size.width)),
+        max(0.0, min(topLeft.dy, pageSize.height - size.height)),
       );
     }
     return topLeft & size;

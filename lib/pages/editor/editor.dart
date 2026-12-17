@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_quill/flutter_quill.dart' as flutter_quill;
+import 'package:image_picker/image_picker.dart';
 import 'package:keybinder/keybinder.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
@@ -58,6 +59,8 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:super_clipboard/super_clipboard.dart';
+
+enum _PhotoSource { camera, files }
 
 class const _PhotoInfo(final Uint8List bytes, final String extension);
 
@@ -138,6 +141,11 @@ class EditorState extends State<Editor> {
 
   final _canvasGestureDetectorKey = GlobalKey<CanvasGestureDetectorState>();
   final _transformationController = TransformationController();
+
+  /// The canvas's scroll and zoom, for tests.
+  @visibleForTesting
+  TransformationController get transformationController =>
+      _transformationController;
   double get scrollY {
     final transformation = _transformationController.value;
     final scale = transformation.approxScale;
@@ -733,6 +741,7 @@ class EditorState extends State<Editor> {
           );
           pageNew.redrawStrokes();
         }
+        _autoScrollWhileDragging(_lassoDrag, details.focalPoint);
       } else {
         select.onDragUpdate(position);
       }
@@ -819,10 +828,36 @@ class EditorState extends State<Editor> {
     final page = coreInfo.pages[pageIndex];
     final box = page.renderBox;
     if (box == null || !box.attached) return null;
-    final y = box.globalToLocal(globalPosition).dy;
-    if (y > page.size.height + changePageThreshold) return pageIndex + 1;
-    if (y < -changePageThreshold && pageIndex > 0) return pageIndex - 1;
-    return null;
+    // A finger over the toolbar or off the screen counts as at the edge of
+    // the canvas: what's past it isn't in view.
+    final y = box.globalToLocal(_pointerInCanvas(globalPosition)).dy;
+    final int target;
+    if (y > page.size.height + changePageThreshold) {
+      target = pageIndex + 1;
+    } else if (y < -changePageThreshold && pageIndex > 0) {
+      target = pageIndex - 1;
+    } else {
+      return null;
+    }
+    // Only onto a page that's on screen. One scrolled out of view isn't
+    // built, so the item would vanish there and its drag would end;
+    // auto-scroll brings the page into view first.
+    if (target < coreInfo.pages.length && !_pageOnScreen(target)) return null;
+    return target;
+  }
+
+  /// Whether some of page [pageIndex] shows in the canvas.
+  bool _pageOnScreen(int pageIndex) {
+    final box = coreInfo.pages[pageIndex].renderBox;
+    final canvasBox = _canvasGestureDetectorKey.currentContext
+        ?.findRenderObject();
+    if (box == null || !box.attached) return false;
+    if (canvasBox is! RenderBox || !canvasBox.attached) return true;
+    final top = canvasBox.globalToLocal(box.localToGlobal(Offset.zero)).dy;
+    final bottom = canvasBox
+        .globalToLocal(box.localToGlobal(box.size.bottomLeft(Offset.zero)))
+        .dy;
+    return bottom > 0 && top < canvasBox.size.height;
   }
 
   /// Where [rect] on page [fromIndex] goes on page [toIndex] to stay in the
@@ -890,6 +925,7 @@ class EditorState extends State<Editor> {
   }
 
   void onDrawEnd(ScaleEndDetails details) {
+    _stopAutoScroll();
     if (dragPageIndex == null) {
       return;
     }
@@ -1013,6 +1049,7 @@ class EditorState extends State<Editor> {
     final fromIndex = image.pageIndex;
     if (fromIndex < 0 || fromIndex >= coreInfo.pages.length) return;
     if (identical(coreInfo.pages[fromIndex].backgroundImage, image)) return;
+    _autoScrollWhileDragging(image, globalPosition);
     final toIndex = _pageCrossedByPointer(fromIndex, globalPosition);
     if (toIndex == null) return;
 
@@ -1027,6 +1064,7 @@ class EditorState extends State<Editor> {
 
   /// Like [onDragImage], for a text box.
   void onDragTextBox(EditorTextBox textBox, Offset globalPosition) {
+    _autoScrollWhileDragging(textBox, globalPosition);
     final fromIndex = textBox.pageIndex;
     final toIndex = _pageCrossedByPointer(fromIndex, globalPosition);
     if (toIndex == null) return;
@@ -1038,6 +1076,204 @@ class EditorState extends State<Editor> {
     });
     removeExcessPages();
     _noteDragPageChange(textBox, fromIndex, toIndex);
+  }
+
+  /// Stands for a lasso selection being dragged, in [_autoScrollItem].
+  static final _lassoDrag = Object();
+
+  /// What's being dragged while the canvas scrolls under it: an
+  /// [EditorImage], an [EditorTextBox] or [_lassoDrag].
+  Object? _autoScrollItem;
+  Offset? _autoScrollPointer;
+  Timer? _autoScrollTimer;
+
+  /// Where the dragged picture or text box's top left was on screen
+  /// relative to the pointer when scrolling started. Each step puts it
+  /// back there, so it stays under the pointer however far the canvas
+  /// really scrolled.
+  Offset? _autoScrollGrab;
+
+  /// How far, in screen pixels, the canvas scrolls each step while the
+  /// pointer is right at the top or bottom edge.
+  static const autoScrollMaxStep = 18.0;
+  static const _autoScrollInterval = Duration(milliseconds: 16);
+
+  /// Called on each step of a drag of [item]: while the pointer is near
+  /// the top or bottom of the canvas, scrolls that way and carries [item]
+  /// along, until the pointer moves away from the edge or is let go.
+  void _autoScrollWhileDragging(Object item, Offset globalPosition) {
+    _autoScrollItem = item;
+    _autoScrollPointer = globalPosition;
+    if (_autoScrollDistance(globalPosition) == 0) return _stopAutoScroll();
+    if (_autoScrollTimer != null) return;
+    final itemTopLeft = switch (item) {
+      final EditorImage image => _globalTopLeftOnPage(
+        image.pageIndex,
+        image.dstRect.topLeft,
+      ),
+      final EditorTextBox textBox => _globalTopLeftOnPage(
+        textBox.pageIndex,
+        textBox.rect.topLeft,
+      ),
+      _ => null,
+    };
+    _autoScrollGrab = itemTopLeft == null
+        ? null
+        : itemTopLeft - _pointerInCanvas(globalPosition);
+    GestureBinding.instance.pointerRouter.addGlobalRoute(
+      _stopAutoScrollOnPointerUp,
+    );
+    _autoScrollTimer = Timer.periodic(
+      _autoScrollInterval,
+      (_) => _autoScrollStep(),
+    );
+  }
+
+  void _stopAutoScrollOnPointerUp(PointerEvent event) {
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      _stopAutoScroll();
+    }
+  }
+
+  void _stopAutoScroll() {
+    if (_autoScrollTimer != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(
+        _stopAutoScrollOnPointerUp,
+      );
+    }
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = null;
+    _autoScrollItem = null;
+    _autoScrollPointer = null;
+    _autoScrollGrab = null;
+  }
+
+  Offset? _globalTopLeftOnPage(int pageIndex, Offset topLeft) {
+    if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return null;
+    final box = coreInfo.pages[pageIndex].renderBox;
+    if (box == null || !box.attached) return null;
+    return box.localToGlobal(topLeft);
+  }
+
+  /// [globalPosition], moved inside the canvas if it's above or below it
+  /// (e.g. over the toolbar), so whatever follows it stays on screen and
+  /// its page stays built.
+  Offset _pointerInCanvas(Offset globalPosition) {
+    final canvasBox = _canvasGestureDetectorKey.currentContext
+        ?.findRenderObject();
+    if (canvasBox is! RenderBox || !canvasBox.attached) return globalPosition;
+    final local = canvasBox.globalToLocal(globalPosition);
+    return canvasBox.localToGlobal(
+      Offset(local.dx, local.dy.clamp(0.0, canvasBox.size.height)),
+    );
+  }
+
+  /// How far to scroll this step, in screen pixels (positive is down),
+  /// for a drag pointer at [globalPosition]: faster nearer the edge, and
+  /// never past the first or last page.
+  double _autoScrollDistance(Offset globalPosition) {
+    final canvasBox = _canvasGestureDetectorKey.currentContext
+        ?.findRenderObject();
+    if (canvasBox is! RenderBox || !canvasBox.attached) return 0;
+    final view = canvasBox.size;
+    final y = canvasBox.globalToLocal(globalPosition).dy;
+    final zone = (view.height * 0.12).clamp(40.0, 100.0);
+
+    double distance;
+    if (y < zone) {
+      distance = -autoScrollMaxStep * ((zone - y) / zone).clamp(0.2, 1.0);
+    } else if (y > view.height - zone) {
+      distance =
+          autoScrollMaxStep *
+          ((y - (view.height - zone)) / zone).clamp(0.2, 1.0);
+    } else {
+      return 0;
+    }
+
+    double? canvasY(int pageIndex, double pageY) {
+      final box = coreInfo.pages[pageIndex].renderBox;
+      if (box == null || !box.attached) return null;
+      return canvasBox.globalToLocal(box.localToGlobal(Offset(0, pageY))).dy;
+    }
+
+    if (distance < 0) {
+      // Stop when the first page's top reaches the top of the canvas.
+      final firstTop = canvasY(0, 0);
+      if (firstTop != null) distance = max(distance, min(0.0, firstTop));
+    } else {
+      // Stop when the last page's bottom reaches the bottom.
+      final last = coreInfo.pages.length - 1;
+      final lastBottom = canvasY(last, coreInfo.pages[last].size.height);
+      if (lastBottom != null) {
+        distance = min(distance, max(0.0, lastBottom - view.height));
+      }
+    }
+    return distance.abs() < 0.5 ? 0 : distance;
+  }
+
+  void _autoScrollStep() {
+    final item = _autoScrollItem, pointer = _autoScrollPointer;
+    if (!mounted || item == null || pointer == null) return _stopAutoScroll();
+    final distance = _autoScrollDistance(pointer);
+    if (distance == 0) return _stopAutoScroll();
+
+    // First catch up with the scrolling so far (now laid out): put the
+    // item back under the pointer, as it was when scrolling started.
+    final follow = _pointerInCanvas(pointer);
+    switch (item) {
+      case final EditorImage image:
+        final top = _topUnderPointer(image.pageIndex, follow);
+        if (top == null) return _stopAutoScroll();
+        setState(() {
+          image.dstRect = _withTopOnPage(
+            image.dstRect,
+            top,
+            coreInfo.pages[image.pageIndex].size,
+          );
+        });
+        onDragImage(image, follow);
+      case final EditorTextBox textBox:
+        final top = _topUnderPointer(textBox.pageIndex, follow);
+        if (top == null) return _stopAutoScroll();
+        setState(() {
+          textBox.rect = _withTopOnPage(
+            textBox.rect,
+            top,
+            coreInfo.pages[textBox.pageIndex].size,
+          );
+        });
+        onDragTextBox(textBox, follow);
+      default:
+        // A lasso selection: replaying the pointer where it is moves the
+        // selection by however far the page has scrolled under it.
+        onDrawUpdate(ScaleUpdateDetails(focalPoint: pointer));
+    }
+
+    // Then scroll a little more.
+    _transformationController.value = _transformationController.value.clone()
+      ..leftTranslateByDouble(0, -distance, 0, 1);
+  }
+
+  /// The top, on page [pageIndex], that puts the dragged item where it was
+  /// relative to [pointer] when scrolling started; null if that page isn't
+  /// laid out.
+  double? _topUnderPointer(int pageIndex, Offset pointer) {
+    final grab = _autoScrollGrab;
+    if (grab == null) return null;
+    if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return null;
+    final box = coreInfo.pages[pageIndex].renderBox;
+    if (box == null || !box.attached) return null;
+    return box.globalToLocal(pointer + grab).dy;
+  }
+
+  /// [rect] with its top at [top], keeping at least 5% of it on the page,
+  /// as dragging a picture or text box does.
+  static Rect _withTopOnPage(Rect rect, double top, Size pageSize) {
+    final fivePercent = min(pageSize.width * 0.05, pageSize.height * 0.05);
+    top = top
+        .clamp(fivePercent - rect.height, pageSize.height - fivePercent)
+        .toDouble();
+    return Offset(rect.left, top) & rect.size;
   }
 
   void _noteDragPageChange(Object item, int fromIndex, int toIndex) {
@@ -1887,24 +2123,29 @@ class EditorState extends State<Editor> {
   /// Adds pictures to the note, picking them with a file picker if
   /// [photoInfos] isn't given.
   ///
-  /// They go on the current page at its top left, or at [at] if given
-  /// (each one a little lower and to the right of the one before).
+  /// They go in the middle of the current page, or with their top left at
+  /// [at] if given (each one a little lower and to the right of the one
+  /// before).
   Future<int> _pickPhotos(
     List<_PhotoInfo>? photoInfos, {
     ({int pageIndex, Offset position})? at,
   }) async {
     if (coreInfo.readOnly) return 0;
 
-    final currentPageIndex = at?.pageIndex ?? this.currentPageIndex;
-    var nextTopLeft = at?.position ?? Offset.zero;
+    final currentPageIndex = at?.pageIndex ?? pageMostInView;
+    createPage(currentPageIndex);
+    // Without [at], this is where the first picture's centre goes.
+    var nextTopLeft =
+        at?.position ??
+        coreInfo.pages[currentPageIndex].size.center(Offset.zero);
     Rect nextDstRect() {
       // Width and height 0: the picture sets its own size when it loads.
       final rect = Rect.fromLTWH(nextTopLeft.dx, nextTopLeft.dy, 0, 0);
-      if (at != null) nextTopLeft += const Offset(20, 20);
+      nextTopLeft += const Offset(20, 20);
       return rect;
     }
 
-    photoInfos ??= await _pickPhotosWithFilePicker();
+    photoInfos ??= await _pickPhotosFromUser();
     if (photoInfos.isEmpty) return 0;
 
     /// Some Android platforms allow selecting a pdf here.
@@ -1930,7 +2171,7 @@ class EditorState extends State<Editor> {
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
             dstRect: nextDstRect(),
-          ),
+          )..placeCentered = at == null,
         );
       } else {
         images.add(
@@ -1946,18 +2187,21 @@ class EditorState extends State<Editor> {
             onLoad: () => setState(() {}),
             assetCache: coreInfo.assetCache,
             dstRect: nextDstRect(),
-          ),
+          )..placeCentered = at == null,
         );
       }
     }
 
-    if (images.isNotEmpty) {
-      // use the Select tool so that the user can move the new image
-      currentTool = Select.currentSelect;
+    if (images.isNotEmpty && mounted) {
+      // Rebuild now, so the pictures show without touching the page.
+      setState(() {
+        // use the Select tool so that the user can move the new image
+        currentTool = Select.currentSelect;
 
-      history.recordChange(HistoricAdd(strokes: const [], images: images));
-      createPage(currentPageIndex);
-      coreInfo.pages[currentPageIndex].images.addAll(images);
+        history.recordChange(HistoricAdd(strokes: const [], images: images));
+        createPage(currentPageIndex);
+        coreInfo.pages[currentPageIndex].images.addAll(images);
+      });
       autosaveAfterDelay();
     }
 
@@ -1978,6 +2222,103 @@ class EditorState extends State<Editor> {
     }
 
     return images.length;
+  }
+
+  /// The page that fills the most of the canvas, e.g. a new page scrolled
+  /// into view under the bottom of the one before. [currentPageIndex] is
+  /// the page at the top of the screen instead.
+  int get pageMostInView {
+    final canvasBox = _canvasGestureDetectorKey.currentContext
+        ?.findRenderObject();
+    if (canvasBox is! RenderBox || !canvasBox.attached) {
+      return currentPageIndex;
+    }
+    final view = Offset.zero & canvasBox.size;
+    var best = currentPageIndex;
+    var bestArea = 0.0;
+    for (var i = 0; i < coreInfo.pages.length; i++) {
+      final box = coreInfo.pages[i].renderBox;
+      if (box == null || !box.attached) continue;
+      final rect = Rect.fromPoints(
+        canvasBox.globalToLocal(box.localToGlobal(Offset.zero)),
+        canvasBox.globalToLocal(
+          box.localToGlobal(box.size.bottomRight(Offset.zero)),
+        ),
+      ).intersect(view);
+      if (rect.isEmpty) continue;
+      final area = rect.width * rect.height;
+      if (area > bestArea) {
+        bestArea = area;
+        best = i;
+      }
+    }
+    return best;
+  }
+
+  /// Adds a picture as the picture button does, without asking for it.
+  @visibleForTesting
+  Future<int> addPicture(Uint8List bytes, String extension) =>
+      _pickPhotos([_PhotoInfo(bytes, extension)]);
+
+  /// Asks for pictures: on Android, from the camera or from files;
+  /// elsewhere, from files.
+  Future<List<_PhotoInfo>> _pickPhotosFromUser() async {
+    if (!Platform.isAndroid || isThisATest) {
+      return _pickPhotosWithFilePicker();
+    }
+    final source = await showModalBottomSheet<_PhotoSource>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: .min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: Text(t.editor.photoSource.camera),
+              onTap: () => Navigator.of(context).pop(_PhotoSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: Text(t.editor.photoSource.files),
+              onTap: () => Navigator.of(context).pop(_PhotoSource.files),
+            ),
+          ],
+        ),
+      ),
+    );
+    switch (source) {
+      case null:
+        return const [];
+      case _PhotoSource.files:
+        return _pickPhotosWithFilePicker();
+      case _PhotoSource.camera:
+        return _takePhoto();
+    }
+  }
+
+  /// Takes a photo with the device's camera app.
+  Future<List<_PhotoInfo>> _takePhoto() async {
+    try {
+      final photo = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        // Saber shrinks big pictures anyway; this keeps the transfer small.
+        maxWidth: 3000,
+        maxHeight: 3000,
+        imageQuality: 90,
+      );
+      if (photo == null) return const [];
+      var extension = p.extension(photo.name);
+      if (extension.isEmpty) extension = '.jpg';
+      return [_PhotoInfo(await photo.readAsBytes(), extension)];
+    } catch (e, st) {
+      log.warning('Taking a photo failed: $e', e, st);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.editor.photoSource.cameraFailed)),
+        );
+      }
+      return const [];
+    }
   }
 
   Future<List<_PhotoInfo>> _pickPhotosWithFilePicker() async {
@@ -3188,6 +3529,7 @@ class EditorState extends State<Editor> {
     _delayedSaveTimer?.cancel();
     _watchServerTimer?.cancel();
     _ocrTimer?.cancel();
+    _stopAutoScroll();
     _lastSeenPointerCountTimer?.cancel();
 
     _removeKeybindings();
