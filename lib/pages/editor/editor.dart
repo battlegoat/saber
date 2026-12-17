@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:collapsible/collapsible.dart';
@@ -735,6 +736,75 @@ class EditorState extends State<Editor> {
     return true;
   }
 
+  /// If [image] was dropped with its centre past the bottom (or top) of its
+  /// page, moves it to the next (or previous) page, keeping it in the same
+  /// place on screen.
+  ///
+  /// Returns how far [image.dstRect] shifted in page coordinates, so the
+  /// move can be recorded for undo, or null if the image stayed on its page.
+  Offset? moveImageOverPageBreak(EditorImage image) {
+    final oldIndex = image.pageIndex;
+    if (oldIndex < 0 || oldIndex >= coreInfo.pages.length) return null;
+    final oldPage = coreInfo.pages[oldIndex];
+    if (identical(oldPage.backgroundImage, image)) return null;
+
+    final centerY = image.dstRect.center.dy;
+    final int newIndex;
+    if (centerY > oldPage.size.height) {
+      newIndex = oldIndex + 1;
+    } else if (centerY < 0) {
+      newIndex = oldIndex - 1;
+    } else {
+      return null;
+    }
+    if (newIndex < 0) return null;
+
+    // Dragging past the last page makes a new one, like drawing there does.
+    createPage(newIndex);
+    final newPage = coreInfo.pages[newIndex];
+
+    final oldBox = oldPage.renderBox;
+    final newBox = newPage.renderBox;
+    Offset newTopLeft;
+    if (oldBox != null &&
+        newBox != null &&
+        oldBox.attached &&
+        newBox.attached) {
+      newTopLeft = newBox.globalToLocal(
+        oldBox.localToGlobal(image.dstRect.topLeft),
+      );
+    } else {
+      // Not laid out yet: pages are stacked with a fixed gap between them.
+      final dy = newIndex > oldIndex
+          ? -(oldPage.size.height + Editor.gapBetweenPages)
+          : newPage.size.height + Editor.gapBetweenPages;
+      newTopLeft = image.dstRect.topLeft.translate(0, dy);
+    }
+
+    // Keep at least 5% of the image on the new page, as CanvasImage does.
+    final fivePercent = min(
+      newPage.size.width * 0.05,
+      newPage.size.height * 0.05,
+    );
+    final size = image.dstRect.size;
+    newTopLeft = Offset(
+      newTopLeft.dx
+          .clamp(fivePercent - size.width, newPage.size.width - fivePercent)
+          .toDouble(),
+      newTopLeft.dy
+          .clamp(fivePercent - size.height, newPage.size.height - fivePercent)
+          .toDouble(),
+    );
+
+    final shift = newTopLeft - image.dstRect.topLeft;
+    setState(() {
+      image.dstRect = newTopLeft & size;
+      moveImageToPage(image, oldIndex, newIndex);
+    });
+    removeExcessPages();
+    return shift;
+  }
+
   void selectionOffsetPage(Select select, int pageOffset) {
     final int oldPage = select.selectResult.pageIndex;
     final int newPage = select.selectResult.pageIndex + pageOffset;
@@ -871,10 +941,19 @@ class EditorState extends State<Editor> {
   }
 
   void onMoveImage(EditorImage image, Rect offset) {
+    final prevPageIndex = image.pageIndex;
+
+    // A pure move (not a resize) changes every edge by the same amount.
+    final isMove = offset.left == offset.right && offset.top == offset.bottom;
+    if (isMove) {
+      final shift = moveImageOverPageBreak(image);
+      if (shift != null) offset = offset.shift(shift);
+    }
+
     history.recordChange(
       HistoricMove(
         pageIndex: image.pageIndex,
-        prevPageIndex: image.pageIndex,
+        prevPageIndex: prevPageIndex,
         strokes: [],
         images: [image],
         offset: offset,
