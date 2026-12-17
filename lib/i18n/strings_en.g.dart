@@ -304,6 +304,7 @@ class Translations$editor$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+	late final Translations$editor$ocr$en ocr = Translations$editor$ocr$en.internal(_root);
 	late final Translations$editor$search$en search = Translations$editor$search$en.internal(_root);
 	late final Translations$editor$fontPanel$en fontPanel = Translations$editor$fontPanel$en.internal(_root);
 	late final Translations$editor$toolbar$en toolbar = Translations$editor$toolbar$en.internal(_root);
@@ -727,6 +728,18 @@ class Translations$settings$prefLabels$en {
 	/// en: 'Auto straighten lines'
 	String get autoStraightenLines => 'Auto straighten lines';
 
+	/// en: 'Recognise handwriting and PDFs (OCR)'
+	String get ocrEnabled => 'Recognise handwriting and PDFs (OCR)';
+
+	/// en: 'Use Claude for OCR'
+	String get ocrUseClaude => 'Use Claude for OCR';
+
+	/// en: 'Claude model'
+	String get ocrClaudeModel => 'Claude model';
+
+	/// en: 'Anthropic API key'
+	String get anthropicApiKey => 'Anthropic API key';
+
 	/// en: 'Custom Saber folder'
 	String get customDataDir => 'Custom Saber folder';
 
@@ -779,6 +792,18 @@ class Translations$settings$prefDescriptions$en {
 
 	/// en: 'Straightens long lines without having to use the shape pen'
 	String get autoStraightenLines => 'Straightens long lines without having to use the shape pen';
+
+	/// en: 'Reads handwriting, PDF text and text in pictures in the background after saving, so the editor's search can find it'
+	String get ocrEnabled => 'Reads handwriting, PDF text and text in pictures in the background after saving, so the editor\'s search can find it';
+
+	/// en: 'More accurate, especially for messy handwriting. Sends page images to Anthropic and costs a little per page; needs an API key'
+	String get ocrUseClaude => 'More accurate, especially for messy handwriting. Sends page images to Anthropic and costs a little per page; needs an API key';
+
+	/// en: 'Opus is the most accurate; Haiku is the cheapest'
+	String get ocrClaudeModel => 'Opus is the most accurate; Haiku is the cheapest';
+
+	/// en: 'Create one at platform.claude.com. Stored securely on this device'
+	String get anthropicApiKey => 'Create one at platform.claude.com. Stored securely on this device';
 
 	/// en: 'Tell me about updates as soon as they're available'
 	String get shouldAlwaysAlertForUpdates => 'Tell me about updates as soon as they\'re available';
@@ -1050,6 +1075,27 @@ class Translations$profile$faq$3$en {
 	String get a => 'Tap on the "${_root.profile.quickLinks.deleteAccount}" button above, and login if needed.\nIf you are using the official Saber server, your account will be deleted after a 1 week grace period. You can contact me at adilhanney@disroot.org during this period to cancel the deletion.\nIf you are using a third party server, there might not be an option to delete your account: you\'ll need to consult the server\'s privacy policy for more information.';
 }
 
+// Path: editor.ocr
+class Translations$editor$ocr$en {
+	Translations$editor$ocr$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'OCR with Claude failed: $error'
+	String claudeFailed({required Object error}) => 'OCR with Claude failed: ${error}';
+
+	/// en: 'Saber closed unexpectedly while reading handwriting, so OCR has been turned off. You can turn it back on in Settings.'
+	String get turnedOffAfterCrash => 'Saber closed unexpectedly while reading handwriting, so OCR has been turned off. You can turn it back on in Settings.';
+
+	/// en: 'Set'
+	String get apiKeySet => 'Set';
+
+	/// en: 'Not set'
+	String get apiKeyNotSet => 'Not set';
+}
+
 // Path: editor.search
 class Translations$editor$search$en {
 	Translations$editor$search$en.internal(this._root);
@@ -1058,11 +1104,11 @@ class Translations$editor$search$en {
 
 	// Translations
 
-	/// en: 'Search text boxes'
-	String get open => 'Search text boxes';
+	/// en: 'Search text and handwriting'
+	String get open => 'Search text and handwriting';
 
-	/// en: 'Search text boxes'
-	String get hint => 'Search text boxes';
+	/// en: 'Search text, handwriting and PDFs'
+	String get hint => 'Search text, handwriting and PDFs';
 
 	/// en: 'No matches'
 	String get noMatches => 'No matches';

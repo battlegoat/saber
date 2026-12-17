@@ -23,6 +23,7 @@ import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
+import 'package:saber/components/canvas/search_highlight.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
@@ -40,7 +41,10 @@ import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/ocr/ocr_service.dart';
+import 'package:saber/data/ocr/page_ocr.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
@@ -281,6 +285,8 @@ class EditorState extends State<Editor> {
     } else {
       setState(() {});
     }
+
+    _scheduleOcr(delay: const Duration(seconds: 2));
   }
 
   void _setState() => setState(() {});
@@ -1150,7 +1156,9 @@ class EditorState extends State<Editor> {
   var _searching = false;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode(debugLabel: 'Text box search');
-  List<TextBoxSearchMatch> _searchMatches = const [];
+
+  /// [TextBoxSearchMatch]es and [PageTextSearchMatch]es, in page order.
+  List<Object> _searchMatches = const [];
   var _searchIndex = -1;
 
   void openSearch() {
@@ -1167,6 +1175,7 @@ class EditorState extends State<Editor> {
 
   void closeSearch() {
     CanvasTextBox.searchMatch.value = null;
+    PageSearchHighlight.match.value = null;
     setState(() {
       _searching = false;
       _searchController.clear();
@@ -1209,11 +1218,57 @@ class EditorState extends State<Editor> {
     return matches;
   }
 
+  /// Every place [query] appears in the note: in text boxes and in text
+  /// recognised by OCR (handwriting, PDFs, pictures), in reading order.
+  @visibleForTesting
+  List<Object> findInNote(String query) {
+    final needle = query.toLowerCase();
+    if (needle.isEmpty) return const [];
+    final matches = <({Object match, int page, Rect rect})>[
+      for (final match in findInTextBoxes(query))
+        (match: match, page: match.textBox.pageIndex, rect: match.textBox.rect),
+    ];
+    for (var pageIndex = 0; pageIndex < coreInfo.pages.length; pageIndex++) {
+      for (final line in coreInfo.pages[pageIndex].ocr?.lines ?? const []) {
+        final text = line.text.toLowerCase();
+        var start = text.indexOf(needle);
+        while (start >= 0) {
+          final match = PageTextSearchMatch(
+            pageIndex: pageIndex,
+            line: line,
+            start: start,
+            end: start + needle.length,
+          );
+          matches.add((match: match, page: pageIndex, rect: match.rect));
+          start = text.indexOf(needle, start + needle.length);
+        }
+      }
+    }
+    // Stable sort: matches inside one text box keep their order.
+    final indexed = matches.indexed.toList()
+      ..sort((a, b) {
+        final x = a.$2, y = b.$2;
+        if (x.page != y.page) return x.page.compareTo(y.page);
+        if (x.rect.top != y.rect.top) return x.rect.top.compareTo(y.rect.top);
+        if (x.rect.left != y.rect.left) {
+          return x.rect.left.compareTo(y.rect.left);
+        }
+        return a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, m) in indexed) m.match];
+  }
+
+  static int _pageOfMatch(Object match) => switch (match) {
+    final TextBoxSearchMatch m => m.textBox.pageIndex,
+    final PageTextSearchMatch m => m.pageIndex,
+    _ => 0,
+  };
+
   void _onSearchChanged(String query) {
-    final matches = findInTextBoxes(query);
+    final matches = findInNote(query);
     // Start from the first match on or after the page being looked at.
     final page = currentPageIndex;
-    var index = matches.indexWhere((m) => m.textBox.pageIndex >= page);
+    var index = matches.indexWhere((m) => _pageOfMatch(m) >= page);
     if (index < 0 && matches.isNotEmpty) index = 0;
     setState(() {
       _searchMatches = matches;
@@ -1237,18 +1292,29 @@ class EditorState extends State<Editor> {
   void _showSearchMatch() {
     if (_searchIndex < 0 || _searchIndex >= _searchMatches.length) {
       CanvasTextBox.searchMatch.value = null;
+      PageSearchHighlight.match.value = null;
       return;
     }
-    final match = _searchMatches[_searchIndex];
-    CanvasTextBox.searchMatch.value = match;
-    _scrollToTextBox(match.textBox);
+    switch (_searchMatches[_searchIndex]) {
+      case final TextBoxSearchMatch match:
+        PageSearchHighlight.match.value = null;
+        CanvasTextBox.searchMatch.value = match;
+        _scrollToRect(match.textBox.pageIndex, () => match.textBox.rect);
+      case final PageTextSearchMatch match:
+        CanvasTextBox.searchMatch.value = null;
+        PageSearchHighlight.match.value = match;
+        _scrollToRect(match.pageIndex, () => match.rect);
+    }
   }
 
-  /// Scrolls (keeping the zoom) so [textBox] is on screen,
-  /// unless it already is.
-  void _scrollToTextBox(EditorTextBox textBox, {bool retry = true}) {
+  /// Scrolls (keeping the zoom) so [getRect], on page [pageIndex], is on
+  /// screen, unless it already is.
+  void _scrollToRect(
+    int pageIndex,
+    Rect Function() getRect, {
+    bool retry = true,
+  }) {
     if (!mounted) return;
-    final pageIndex = textBox.pageIndex;
     if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return;
     final pageBox = coreInfo.pages[pageIndex].renderBox;
     final canvasBox = _canvasGestureDetectorKey.currentContext
@@ -1266,16 +1332,16 @@ class EditorState extends State<Editor> {
         transformationController: _transformationController,
       );
       WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _scrollToTextBox(textBox, retry: false),
+        (_) => _scrollToRect(pageIndex, getRect, retry: false),
       );
       return;
     }
 
     final topLeft = canvasBox.globalToLocal(
-      pageBox.localToGlobal(textBox.rect.topLeft),
+      pageBox.localToGlobal(getRect().topLeft),
     );
     final bottomRight = canvasBox.globalToLocal(
-      pageBox.localToGlobal(textBox.rect.bottomRight),
+      pageBox.localToGlobal(getRect().bottomRight),
     );
     final view = canvasBox.size;
     var dx = 0.0, dy = 0.0;
@@ -1355,6 +1421,37 @@ class EditorState extends State<Editor> {
         onPressed: closeSearch,
       ),
     ];
+  }
+
+  /// Esc on desktop: leaves the current tool (e.g. stops editing a text
+  /// box) and switches to the select tool. Pressed again in select mode,
+  /// it clears the selection.
+  ///
+  /// Returns false, doing nothing, while a dialog or menu is open or the
+  /// search field has focus, since Esc closes those.
+  bool escapeToSelect() {
+    if (!mounted || coreInfo.readOnly) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (_searchFocusNode.hasFocus) return false;
+
+    if (currentTool is Select) {
+      Select.currentSelect.unselect();
+      CanvasImage.activeListener.notifyListenersPlease();
+      setState(() {});
+      return true;
+    }
+
+    // Stop editing a text box or the title.
+    _focusedTextBox()?.quill.focusNode.unfocus();
+    quillFocus.value = null;
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus?.context?.findAncestorStateOfType<EditableTextState>() != null ||
+        focus?.context?.widget is EditableText) {
+      focus!.unfocus();
+    }
+
+    setState(() => currentTool = Select.currentSelect);
+    return true;
   }
 
   /// Switches to text mode and starts editing [textBox],
@@ -1486,8 +1583,95 @@ class EditorState extends State<Editor> {
     syncer.downloader.bringToFront(syncFile);
   }
 
+  /// Text recognised by OCR hasn't been saved yet. OCR isn't an undoable
+  /// change, so the history doesn't track it.
+  var _ocrDirty = false;
+  Timer? _ocrTimer;
+  var _ocrRunning = false, _ocrAgain = false, _ocrErrorShown = false;
+
+  /// OCR is off in widget tests unless a test turns it on.
+  @visibleForTesting
+  static var ocrInTests = false;
+
+  /// Recognises the text on changed pages, after [delay], in the
+  /// background. Called after each save and when a note is opened.
+  void _scheduleOcr({Duration delay = const Duration(seconds: 3)}) {
+    if (!stows.ocrEnabled.value || coreInfo.readOnly) return;
+    if (isThisATest && !ocrInTests) return;
+    _ocrTimer?.cancel();
+    _ocrTimer = Timer(delay, () => unawaited(runOcr()));
+  }
+
+  /// Recognises the text on every page that changed since it was last
+  /// recognised, one page at a time, then saves it with the note.
+  @visibleForTesting
+  Future<void> runOcr() async {
+    if (_ocrRunning) {
+      _ocrAgain = true;
+      return;
+    }
+    _ocrRunning = true;
+    try {
+      if (await NativeOcr.crashedLastTime()) {
+        // Don't crash again on the same page: turn OCR off and say why.
+        stows.ocrEnabled.value = false;
+        log.severe('Saber crashed during OCR last time; turned OCR off');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(t.editor.ocr.turnedOffAfterCrash)),
+          );
+        }
+        return;
+      }
+      final runner = PageOcrRunner(coreInfo);
+      final engine = await runner.preferredEngine();
+      var changed = false;
+      for (var i = 0; i < coreInfo.pages.length; i++) {
+        if (!mounted) return;
+        final page = coreInfo.pages[i];
+        if (!PageOcrRunner.isStale(page, engine)) continue;
+        // Wait while the user is drawing.
+        while (Pen.currentStroke != null && mounted) {
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+        if (!mounted || i >= coreInfo.pages.length) return;
+        final result = await runner.run(i, engine);
+        if (!mounted || i >= coreInfo.pages.length) return;
+        // Skip it if the page changed while it was being read.
+        final current = coreInfo.pages[i];
+        if (!identical(current, page) ||
+            PageOcr.signatureOf(current) != result.signature) {
+          _ocrAgain = true;
+          continue;
+        }
+        current.ocr = result;
+        changed = true;
+      }
+      if (changed && mounted) {
+        _ocrDirty = true;
+        autosaveAfterDelay();
+      }
+    } catch (e, st) {
+      log.warning('OCR failed: $e', e, st);
+      if (mounted && !_ocrErrorShown && e is ClaudeOcrException) {
+        _ocrErrorShown = true;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(t.editor.ocr.claudeFailed(error: e.message))),
+        );
+      }
+    } finally {
+      _ocrRunning = false;
+      if (_ocrAgain && mounted) {
+        _ocrAgain = false;
+        _scheduleOcr();
+      }
+    }
+  }
+
   void autosaveAfterDelay() {
-    if (history.isCurrentStateSaved) return cancelAutosaveAndMarkSaved();
+    if (history.isCurrentStateSaved && !_ocrDirty) {
+      return cancelAutosaveAndMarkSaved();
+    }
 
     late final void Function() callback;
 
@@ -1535,7 +1719,9 @@ class EditorState extends State<Editor> {
         _delayedSaveTimer?.cancel();
         savingState.value = .saving;
     }
-    if (history.isCurrentStateSaved) return cancelAutosaveAndMarkSaved();
+    if (history.isCurrentStateSaved && !_ocrDirty) {
+      return cancelAutosaveAndMarkSaved();
+    }
 
     await _renameFileNow();
 
@@ -1543,6 +1729,8 @@ class EditorState extends State<Editor> {
     final Uint8List bson;
     final OrderedAssetCache assets;
     coreInfo.assetCache.allowRemovingAssets = false;
+    final hadOcrChanges = _ocrDirty;
+    _ocrDirty = false;
     try {
       (bson, assets) = coreInfo.saveToBinary(
         currentPageIndex: currentPageIndex,
@@ -1567,9 +1755,11 @@ class EditorState extends State<Editor> {
       ]);
       savingState.value = .saved;
       history.markLastChangeAsSaved();
+      _scheduleOcr();
     } catch (e, st) {
       log.severe('Failed to save file: $e', e, st);
       savingState.value = .waitingToSave;
+      _ocrDirty |= hadOcrChanges;
       if (kDebugMode) rethrow;
       return;
     }
@@ -2507,6 +2697,7 @@ class EditorState extends State<Editor> {
           pickPhoto: () => _pickPhotos(null),
           paste: paste,
           cut: cut,
+          escape: escapeToSelect,
           deleteSelected: deleteSelected,
           exportAsSba: exportAsSba,
           exportAsPdf: exportAsPdf,
@@ -2996,11 +3187,13 @@ class EditorState extends State<Editor> {
 
     _delayedSaveTimer?.cancel();
     _watchServerTimer?.cancel();
+    _ocrTimer?.cancel();
     _lastSeenPointerCountTimer?.cancel();
 
     _removeKeybindings();
 
     CanvasTextBox.searchMatch.value = null;
+    PageSearchHighlight.match.value = null;
     _searchController.dispose();
     _searchFocusNode.dispose();
 

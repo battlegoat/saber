@@ -172,6 +172,31 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// Recognise handwriting, PDF text and text in pictures for search.
+  final ocrEnabled = PlainStow('ocrEnabled', true, volatile: !_isOnMainIsolate);
+
+  /// Use Claude (with [anthropicApiKey]) instead of the device's own
+  /// recognisers.
+  final ocrUseClaude = PlainStow(
+    'ocrUseClaude',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Index into ClaudeOcr.models: 0 Opus 5.5, 1 Sonnet 5.5, 2 Haiku 5.5.
+  final ocrClaudeModel = PlainStow(
+    'ocrClaudeModel',
+    0,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// The user's Anthropic API key, for OCR with Claude.
+  final anthropicApiKey = SecureStow(
+    'anthropicApiKey',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   final printPageIndicators = PlainStow(
     'printPageIndicators',
     false,

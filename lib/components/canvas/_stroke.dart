@@ -23,6 +23,10 @@ class Stroke {
   bool get isEmpty => points.isEmpty;
   int get length => points.length;
 
+  /// The path the pen took, without pressure, e.g. for handwriting
+  /// recognition.
+  Iterable<Offset> get pathPoints => points.map((p) => Offset(p.x, p.y));
+
   int pageIndex;
   HasSize page;
   final ToolId toolId;

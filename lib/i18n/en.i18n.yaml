@@ -125,6 +125,10 @@ settings:
     autosave: Auto-save
     shapeRecognitionDelay: Shape recognition delay
     autoStraightenLines: Auto straighten lines
+    ocrEnabled: Recognise handwriting and PDFs (OCR)
+    ocrUseClaude: Use Claude for OCR
+    ocrClaudeModel: Claude model
+    anthropicApiKey: Anthropic API key
     customDataDir: Custom Saber folder
     sentry: Error reporting
   prefDescriptions:
@@ -144,6 +148,10 @@ settings:
     autosave: Auto-save after a short delay, or never
     shapeRecognitionDelay: How often to update the shape preview
     autoStraightenLines: Straightens long lines without having to use the shape pen
+    ocrEnabled: Reads handwriting, PDF text and text in pictures in the background after saving, so the editor's search can find it
+    ocrUseClaude: More accurate, especially for messy handwriting. Sends page images to Anthropic and costs a little per page; needs an API key
+    ocrClaudeModel: Opus is the most accurate; Haiku is the cheapest
+    anthropicApiKey: Create one at platform.claude.com. Stored securely on this device
     shouldAlwaysAlertForUpdates: Tell me about updates as soon as they're available
     sentry:
       active: Active
@@ -268,9 +276,14 @@ update:
   update: Update
   downloadNotAvailableYet: The download isn't available yet for your platform. Please check back shortly.
 editor:
+  ocr:
+    claudeFailed: 'OCR with Claude failed: $error'
+    turnedOffAfterCrash: Saber closed unexpectedly while reading handwriting, so OCR has been turned off. You can turn it back on in Settings.
+    apiKeySet: Set
+    apiKeyNotSet: Not set
   search:
-    open: Search text boxes
-    hint: Search text boxes
+    open: Search text and handwriting
+    hint: Search text, handwriting and PDFs
     noMatches: No matches
     matchCount: '$current of $total'
     previous: Previous match (Shift Enter)

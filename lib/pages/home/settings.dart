@@ -137,6 +137,38 @@ class _SettingsPageState extends State<SettingsPage> {
     Icons.west,
   ];
 
+  Future<void> _editAnthropicApiKey(BuildContext context) async {
+    final controller = TextEditingController(text: stows.anthropicApiKey.value);
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AdaptiveAlertDialog(
+        title: Text(t.settings.prefLabels.anthropicApiKey),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          obscureText: true,
+          autocorrect: false,
+          enableSuggestions: false,
+          decoration: const InputDecoration(hintText: 'sk-ant-...'),
+          onSubmitted: (value) => Navigator.of(context).pop(value),
+        ),
+        actions: [
+          CupertinoDialogAction(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(MaterialLocalizations.of(context).cancelButtonLabel),
+          ),
+          CupertinoDialogAction(
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: Text(MaterialLocalizations.of(context).okButtonLabel),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (result != null) stows.anthropicApiKey.value = result.trim();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -545,6 +577,52 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: t.settings.prefDescriptions.autoStraightenLines,
                   icon: Icons.straighten,
                   pref: stows.autoStraightenLines,
+                ),
+                SettingsSwitch(
+                  title: t.settings.prefLabels.ocrEnabled,
+                  subtitle: t.settings.prefDescriptions.ocrEnabled,
+                  icon: Icons.document_scanner,
+                  pref: stows.ocrEnabled,
+                ),
+                SettingsSwitch(
+                  title: t.settings.prefLabels.ocrUseClaude,
+                  subtitle: t.settings.prefDescriptions.ocrUseClaude,
+                  icon: Icons.auto_awesome,
+                  pref: stows.ocrUseClaude,
+                ),
+                ValueListenableBuilder(
+                  valueListenable: stows.ocrUseClaude,
+                  builder: (context, useClaude, _) => Collapsible(
+                    collapsed: !useClaude,
+                    axis: CollapsibleAxis.vertical,
+                    child: Column(
+                      children: [
+                        SettingsSelection(
+                          title: t.settings.prefLabels.ocrClaudeModel,
+                          subtitle: t.settings.prefDescriptions.ocrClaudeModel,
+                          icon: Icons.tune,
+                          pref: stows.ocrClaudeModel,
+                          optionsWidth: 80,
+                          options: const [
+                            ToggleButtonsOption(0, Text('Opus')),
+                            ToggleButtonsOption(1, Text('Sonnet')),
+                            ToggleButtonsOption(2, Text('Haiku')),
+                          ],
+                        ),
+                        ValueListenableBuilder(
+                          valueListenable: stows.anthropicApiKey,
+                          builder: (context, apiKey, _) => SettingsButton(
+                            title: t.settings.prefLabels.anthropicApiKey,
+                            subtitle:
+                                '${apiKey.isEmpty ? t.editor.ocr.apiKeyNotSet : t.editor.ocr.apiKeySet}. '
+                                '${t.settings.prefDescriptions.anthropicApiKey}',
+                            icon: Icons.key,
+                            onPressed: () => _editAnthropicApiKey(context),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
                 if (isSentryAvailable) const SettingsSentryConsent(),

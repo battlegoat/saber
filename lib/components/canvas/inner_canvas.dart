@@ -7,6 +7,7 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/canvas/search_highlight.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
@@ -217,6 +218,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
                       onDrag: widget.onDragTextBox,
                       onEdit: widget.onEditTextBox,
                     ),
+                  PageSearchHighlight(pageIndex: widget.pageIndex),
                 ],
               ),
             ),

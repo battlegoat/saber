@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "main.cpp"
+  "ocr_channel.cpp"
   "utils.cpp"
   "win32_window.cpp"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
@@ -33,6 +34,16 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # Add dependency libraries and include directories. Add any application-specific
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
+
+# Handwriting and text recognition with Windows' own engines (C++/WinRT).
+# A separate library: C++/WinRT needs the C++ exceptions that the standard
+# settings above turn off.
+add_library(saber_winrt_ocr STATIC "ocr/winrt_ocr.cpp")
+target_compile_features(saber_winrt_ocr PRIVATE cxx_std_17)
+target_compile_options(saber_winrt_ocr PRIVATE /EHsc /W3 /bigobj)
+target_compile_definitions(saber_winrt_ocr PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_link_libraries(saber_winrt_ocr PRIVATE windowsapp)
+target_link_libraries(${BINARY_NAME} PRIVATE saber_winrt_ocr)
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

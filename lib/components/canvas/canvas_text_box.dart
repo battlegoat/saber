@@ -401,11 +401,7 @@ class TextBoxSearchMatch {
 /// Paints a highlight behind the words of a [TextBoxSearchMatch],
 /// using the laid-out text of the box's editor.
 class _SearchHighlightPainter extends CustomPainter {
-  new({
-    required this.stackKey,
-    required this.match,
-    required this.color,
-  });
+  new({required this.stackKey, required this.match, required this.color});
 
   final GlobalKey stackKey;
   final TextBoxSearchMatch match;

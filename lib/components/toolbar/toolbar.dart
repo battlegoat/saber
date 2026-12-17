@@ -49,6 +49,7 @@ class Toolbar extends StatefulWidget {
     required this.paste,
     required this.cut,
     required this.deleteSelected,
+    required this.escape,
     required this.duplicateSelection,
     required this.deleteSelection,
     required this.exportAsSba,
@@ -83,6 +84,10 @@ class Toolbar extends StatefulWidget {
   /// Delete or Backspace: deletes the selected picture, text box
   /// or lasso selection.
   final VoidCallback deleteSelected;
+
+  /// Esc (desktop only): switches to the select tool.
+  /// Returns whether it did.
+  final bool Function() escape;
 
   final VoidCallback duplicateSelection;
   final VoidCallback deleteSelection;
@@ -124,6 +129,7 @@ class _ToolbarState extends State<Toolbar> {
   Keybinding? _ctrlX;
   Keybinding? _delete;
   Keybinding? _backspace;
+  Keybinding? _escape;
   void _assignKeybindings() {
     _ctrlF = Keybinding([
       KeyCode.ctrl,
@@ -164,6 +170,15 @@ class _ToolbarState extends State<Toolbar> {
     Keybinder.bind(_ctrlX!, widget.cut);
     Keybinder.bind(_delete!, widget.deleteSelected);
     Keybinder.bind(_backspace!, widget.deleteSelected);
+
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      _escape = Keybinding([KeyCode.from(LogicalKeyboardKey.escape)]);
+      Keybinder.bind(_escape!, _onEscape);
+    }
+  }
+
+  void _onEscape() {
+    if (widget.escape()) toolOptionsType.value = .hide;
   }
 
   void _removeKeybindings() {
@@ -176,6 +191,7 @@ class _ToolbarState extends State<Toolbar> {
     if (_ctrlX != null) Keybinder.remove(_ctrlX!);
     if (_delete != null) Keybinder.remove(_delete!);
     if (_backspace != null) Keybinder.remove(_backspace!);
+    if (_escape != null) Keybinder.remove(_escape!);
   }
 
   void toggleEraser() {

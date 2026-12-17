@@ -12,6 +12,7 @@ import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/text_box.dart';
+import 'package:saber/data/ocr/page_ocr.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/has_size.dart';
 
@@ -63,6 +64,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
   final List<EditorTextBox> textBoxes;
 
   EditorImage? backgroundImage;
+
+  /// Text recognised on this page by OCR, for search.
+  PageOcr? ocr;
 
   bool get isEmpty =>
       strokes.isEmpty &&
@@ -117,6 +121,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<EditorImage>? images,
     List<EditorTextBox>? textBoxes,
     this.backgroundImage,
+    this.ocr,
   }) : assert(
          (size == null) || (width == null && height == null),
          "size and width/height shouldn't both be specified",
@@ -162,6 +167,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
               assetCache: assetCache,
             )
           : null,
+      ocr: json['ocr'] is Map
+          ? PageOcr.fromJson((json['ocr'] as Map).cast<String, dynamic>())
+          : null,
     );
   }
 
@@ -178,6 +186,8 @@ class EditorPage extends ChangeNotifier implements HasSize {
           if (!textBox.isEmpty) textBox.toJson(),
       ],
     if (backgroundImage != null) 'b': backgroundImage?.toJson(assets),
+    // Kept even with no lines, so a page without text isn't redone.
+    if (ocr != null) 'ocr': ocr!.toJson(),
   };
 
   /// Compares two strokes by pen type, then highlighter color.
@@ -344,6 +354,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     images: images ?? this.images,
     textBoxes: textBoxes ?? this.textBoxes,
     backgroundImage: backgroundImage ?? this.backgroundImage,
+    ocr: ocr,
   );
 
   /// Clones this page for use in a screenshot.

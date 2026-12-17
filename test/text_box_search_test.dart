@@ -43,11 +43,10 @@ void main() {
     final editor = tester.state<EditorState>(find.byType(Editor));
     addTearDown(editor.cancelAutosaveAndMarkSaved);
 
-    EditorTextBox box(int pageIndex, double top, String text) =>
-        EditorTextBox(
-          pageIndex: pageIndex,
-          rect: Rect.fromLTWH(100, top, 300, 40),
-        )..quill.controller.document.insert(0, text);
+    EditorTextBox box(int pageIndex, double top, String text) => EditorTextBox(
+      pageIndex: pageIndex,
+      rect: Rect.fromLTWH(100, top, 300, 40),
+    )..quill.controller.document.insert(0, text);
 
     editor.createPage(0);
     final lower = box(0, 600, 'Apples and more apples');
@@ -62,15 +61,12 @@ void main() {
 
     // Case is ignored; matches go page by page, top to bottom.
     final matches = editor.findInTextBoxes('apple');
-    expect(
-      matches.map((m) => (m.textBox, m.start, m.end)).toList(),
-      [
-        (upper, 3, 8),
-        (lower, 0, 5),
-        (lower, 16, 21),
-        (onPage2, 4, 9),
-      ],
-    );
+    expect(matches.map((m) => (m.textBox, m.start, m.end)).toList(), [
+      (upper, 3, 8),
+      (lower, 0, 5),
+      (lower, 16, 21),
+      (onPage2, 4, 9),
+    ]);
     expect(editor.findInTextBoxes(''), isEmpty);
     expect(editor.findInTextBoxes('pear'), isEmpty);
 
