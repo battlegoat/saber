@@ -18,10 +18,12 @@ import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/search_highlight.dart';
+import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/data/ocr/ocr_service.dart';
 import 'package:saber/data/ocr/page_ocr.dart';
 import 'package:saber/data/prefs.dart';
@@ -100,6 +102,66 @@ void main() {
         stroke([Offset.zero, const Offset(50, 0)], toolId: .highlighter),
       );
       expect(PageOcr.signatureOf(page), withStroke);
+    });
+
+    test('signature ignores stroke order and point count', () {
+      final a = letter(10, 10), b = letter(60, 10);
+      final page = EditorPage(width: 1000, height: 1400)
+        ..strokes.addAll([a, b]);
+      final signature = PageOcr.signatureOf(page);
+
+      // Saving a note can reorder its strokes.
+      final reordered = EditorPage(width: 1000, height: 1400)
+        ..strokes.addAll([b, a]);
+      expect(PageOcr.signatureOf(reordered), signature);
+
+      // Drawing a stroke smoothly can drop points in the middle of it.
+      final dense = stroke([
+        const Offset(10, 10),
+        for (var i = 1; i < 20; i++) Offset(10 + i * 0.01, 10 + i * 1.5),
+        const Offset(10, 40),
+      ]);
+      final densePage = EditorPage(width: 1000, height: 1400)
+        ..strokes.add(dense);
+      final before = PageOcr.signatureOf(densePage);
+      dense.points.removeRange(5, 15);
+      expect(PageOcr.signatureOf(densePage), before);
+    });
+
+    test('text recognised in an unchanged note is kept aside', () async {
+      FlavorConfig.setup();
+      final dir = await Directory.systemTemp.createTemp('saber_ocr_cache');
+      addTearDown(() => dir.delete(recursive: true));
+      OcrCache.directoryOverride = dir.path;
+      addTearDown(() => OcrCache.directoryOverride = null);
+
+      EditorCoreInfo note() => EditorCoreInfo(filePath: '/Shopping')
+        ..pages.add(
+          EditorPage(width: 1000, height: 1400)..strokes.add(letter(10, 10)),
+        );
+      final recognised = note();
+      final page = recognised.pages.single;
+      page.ocr = PageOcr(
+        signature: PageOcr.signatureOf(page),
+        engine: 'device',
+        lines: const [OcrLine('milk', Rect.fromLTWH(10, 10, 40, 30))],
+      );
+      await OcrCache.save(recognised);
+      expect(await OcrCache.lastModified('/Shopping'), isNotNull);
+
+      // Opening the note again gets the text back.
+      final reopened = note();
+      await OcrCache.applyTo(reopened);
+      expect(reopened.pages.single.ocr?.lines.single.text, 'milk');
+
+      // But not for a page that has changed since.
+      final changed = note();
+      changed.pages.single.strokes.add(letter(300, 10));
+      await OcrCache.applyTo(changed);
+      expect(changed.pages.single.ocr, isNull);
+
+      await OcrCache.forget('/Shopping');
+      expect(await OcrCache.lastModified('/Shopping'), isNull);
     });
 
     test('is saved and loaded with the page', () {

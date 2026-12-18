@@ -66,3 +66,6 @@ coverage/
 
 # temp files for fdroid pubspec.lock
 /tmpfdroid/
+
+# Google OAuth client for Google Drive sync (build with --dart-define-from-file=google_oauth.json)
+google_oauth.json

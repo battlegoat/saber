@@ -1,0 +1,11 @@
+# Email Routing on your domain: "saber@<domain>" -> Send to a Worker -> saber-inbox.
+# Secrets (npx wrangler secret put NAME):
+#   ALLOWED_SENDERS       comma-separated addresses allowed to email notebooks in
+#   GOOGLE_CLIENT_ID      Saber's Google OAuth client (the one in google_oauth.json)
+#   GOOGLE_CLIENT_SECRET
+#   GOOGLE_REFRESH_TOKEN  from signing in to that client with the Drive account
+name = "saber-inbox"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = false

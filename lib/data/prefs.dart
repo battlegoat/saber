@@ -69,12 +69,41 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
-  /// Whether the user is logged in and has provided both passwords.
+  /// Whether syncing is set up, with Nextcloud or Google Drive.
   /// Please ensure that the relevant Prefs are loaded before using this.
-  bool get loggedIn =>
+  bool get loggedIn => ncLoggedIn || googleLoggedIn;
+
+  /// Whether the user is logged in to Nextcloud and has provided both
+  /// passwords.
+  bool get ncLoggedIn =>
       username.value.isNotEmpty &&
       ncPassword.value.isNotEmpty &&
       encPassword.value.isNotEmpty;
+
+  /// Whether the user is signed in to Google Drive, and has given the
+  /// encryption password if notes there are encrypted.
+  bool get googleLoggedIn =>
+      googleCredentials.value.isNotEmpty &&
+      (!googleDriveEncrypted.value ||
+          (encPassword.value.isNotEmpty && key.value.isNotEmpty));
+
+  /// The Google login (OAuth credentials as JSON); empty if signed out.
+  final googleCredentials = SecureStow(
+    'googleCredentials',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// The signed-in Google account's email, for showing.
+  final googleEmail = PlainStow('googleEmail', '', volatile: !_isOnMainIsolate);
+
+  /// Whether notes in Google Drive are encrypted with the encryption
+  /// password, as they are in Nextcloud.
+  final googleDriveEncrypted = PlainStow(
+    'googleDriveEncrypted',
+    false,
+    volatile: !_isOnMainIsolate,
+  );
 
   final key = SecureStow('key', '', volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
@@ -379,6 +408,15 @@ class Stows {
   final fileSyncAlreadyDeleted = PlainStow(
     'fileSyncAlreadyDeleted',
     <String>{},
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// For each synced file, its last-modified time here and in the store
+  /// when they were last the same (JSON: path -> [local, remote] in ms).
+  /// See [SyncVersions].
+  final fileSyncVersions = PlainStow(
+    'fileSyncVersions',
+    '{}',
     volatile: !_isOnMainIsolate,
   );
 

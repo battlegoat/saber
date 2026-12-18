@@ -32,6 +32,11 @@ home:
     inName: In the note's name
     moreMatches: $count more
   noPreviewAvailable: No preview available
+  noteDates:
+    created: Created $date
+    updated: Updated $date
+    size: Size $size
+    unknown: unknown
   createNewNote: Tap the + button to create a new note
   backFolder: Go back to the previous folder
   newFolder:
@@ -243,6 +248,24 @@ login:
         Saber will generate your encryption keys from this password automatically.
     - q: Can I use the same password as my Nextcloud account?
       a: Yes, but keep in mind that it would be easier for the server administrator or someone else to access your notes if they gain access to your Nextcloud account.
+googleDrive:
+  title: Google Drive
+  notConfigured: Not set up in this version of Saber
+  signOutOfNextcloud: Log out of Nextcloud to use Google Drive instead
+  signOutOfGoogle: Sign out of Google Drive to use Nextcloud instead
+  tapToSignIn: Tap to sync your notes with Google Drive
+  waiting: Continue in your browser, then come back here.
+  cancel: Cancel
+  signInFailed: "Couldn't sign in to Google: $error"
+  syncing: Syncing to the Saber folder in your Google Drive
+  needsPassword: Enter your encryption password to start syncing
+  encrypt: Encrypt notes in Google Drive
+  encryptSubtitle: "Only Saber, with your encryption password, can read them. Use the same setting on all your devices."
+  encryptionPassword: Encryption password
+  encryptionPasswordInfo: "On your first device this sets the password. On your other devices, enter the same one."
+  wrongPassword: That isn't the encryption password used for your notes in Google Drive.
+  ok: OK
+  signOut: Sign out
 profile:
   title: My profile
   logout: Log out

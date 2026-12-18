@@ -75,6 +75,10 @@ class EditorCoreInfo {
   /// Stores the current page index so that it can be restored when the file is reloaded.
   int? initialPageIndex;
 
+  /// When the note was made; null for notes saved before this was kept
+  /// (the editor fills it in the next time it saves them).
+  DateTime? created;
+
   static final placeholder =
       EditorCoreInfo._(
         filePath: '',
@@ -118,6 +122,7 @@ class EditorCoreInfo {
     required this.pages,
     required this.initialPageIndex,
     required AssetCache? assetCache,
+    this.created,
   }) : assetCache = assetCache ?? AssetCache() {
     _handleEmptyImageIds();
   }
@@ -193,6 +198,11 @@ class EditorCoreInfo {
         ),
         initialPageIndex: json['c'] as int?,
         assetCache: assetCache,
+        created: switch (json['cr']) {
+          final int ms => DateTime.fromMillisecondsSinceEpoch(ms),
+          final Int64 ms => DateTime.fromMillisecondsSinceEpoch(ms.toInt()),
+          _ => null,
+        },
       )
       .._migrateOldStrokesAndImages(
         fileVersion: fileVersion,
@@ -489,6 +499,7 @@ class EditorCoreInfo {
       'lt': lineThickness,
       'z': pages.map((EditorPage page) => page.toJson(assets)).toList(),
       'c': initialPageIndex,
+      'cr': ?created?.millisecondsSinceEpoch,
     };
 
     return (json, assets);
@@ -562,6 +573,7 @@ class EditorCoreInfo {
       pages: pages ?? this.pages,
       initialPageIndex: initialPageIndex,
       assetCache: assetCache,
+      created: created,
     );
   }
 }

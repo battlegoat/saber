@@ -42,6 +42,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$settings$en settings = Translations$settings$en.internal(_root);
 	late final Translations$logs$en logs = Translations$logs$en.internal(_root);
 	late final Translations$login$en login = Translations$login$en.internal(_root);
+	late final Translations$googleDrive$en googleDrive = Translations$googleDrive$en.internal(_root);
 	late final Translations$profile$en profile = Translations$profile$en.internal(_root);
 	late final Translations$appInfo$en appInfo = Translations$appInfo$en.internal(_root);
 	late final Translations$update$en update = Translations$update$en.internal(_root);
@@ -91,6 +92,8 @@ class Translations$home$en {
 
 	/// en: 'No preview available'
 	String get noPreviewAvailable => 'No preview available';
+
+	late final Translations$home$noteDates$en noteDates = Translations$home$noteDates$en.internal(_root);
 
 	/// en: 'Tap the + button to create a new note'
 	String get createNewNote => 'Tap the + button to create a new note';
@@ -216,6 +219,66 @@ class Translations$login$en {
 	late final Translations$login$status$en status = Translations$login$status$en.internal(_root);
 	late final Translations$login$ncLoginStep$en ncLoginStep = Translations$login$ncLoginStep$en.internal(_root);
 	late final Translations$login$encLoginStep$en encLoginStep = Translations$login$encLoginStep$en.internal(_root);
+}
+
+// Path: googleDrive
+class Translations$googleDrive$en {
+	Translations$googleDrive$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Google Drive'
+	String get title => 'Google Drive';
+
+	/// en: 'Not set up in this version of Saber'
+	String get notConfigured => 'Not set up in this version of Saber';
+
+	/// en: 'Log out of Nextcloud to use Google Drive instead'
+	String get signOutOfNextcloud => 'Log out of Nextcloud to use Google Drive instead';
+
+	/// en: 'Sign out of Google Drive to use Nextcloud instead'
+	String get signOutOfGoogle => 'Sign out of Google Drive to use Nextcloud instead';
+
+	/// en: 'Tap to sync your notes with Google Drive'
+	String get tapToSignIn => 'Tap to sync your notes with Google Drive';
+
+	/// en: 'Continue in your browser, then come back here.'
+	String get waiting => 'Continue in your browser, then come back here.';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'Couldn't sign in to Google: $error'
+	String signInFailed({required Object error}) => 'Couldn\'t sign in to Google: ${error}';
+
+	/// en: 'Syncing to the Saber folder in your Google Drive'
+	String get syncing => 'Syncing to the Saber folder in your Google Drive';
+
+	/// en: 'Enter your encryption password to start syncing'
+	String get needsPassword => 'Enter your encryption password to start syncing';
+
+	/// en: 'Encrypt notes in Google Drive'
+	String get encrypt => 'Encrypt notes in Google Drive';
+
+	/// en: 'Only Saber, with your encryption password, can read them. Use the same setting on all your devices.'
+	String get encryptSubtitle => 'Only Saber, with your encryption password, can read them. Use the same setting on all your devices.';
+
+	/// en: 'Encryption password'
+	String get encryptionPassword => 'Encryption password';
+
+	/// en: 'On your first device this sets the password. On your other devices, enter the same one.'
+	String get encryptionPasswordInfo => 'On your first device this sets the password. On your other devices, enter the same one.';
+
+	/// en: 'That isn't the encryption password used for your notes in Google Drive.'
+	String get wrongPassword => 'That isn\'t the encryption password used for your notes in Google Drive.';
+
+	/// en: 'OK'
+	String get ok => 'OK';
+
+	/// en: 'Sign out'
+	String get signOut => 'Sign out';
 }
 
 // Path: profile
@@ -436,6 +499,27 @@ class Translations$home$searchNotes$en {
 
 	/// en: '$count more'
 	String moreMatches({required Object count}) => '${count} more';
+}
+
+// Path: home.noteDates
+class Translations$home$noteDates$en {
+	Translations$home$noteDates$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Created $date'
+	String created({required Object date}) => 'Created ${date}';
+
+	/// en: 'Updated $date'
+	String updated({required Object date}) => 'Updated ${date}';
+
+	/// en: 'Size $size'
+	String size({required Object size}) => 'Size ${size}';
+
+	/// en: 'unknown'
+	String get unknown => 'unknown';
 }
 
 // Path: home.newFolder

@@ -148,6 +148,12 @@ class OrderedAssetCache {
     }
   }
 
+  /// The file the item at [index] is read from, if it's a file.
+  File? fileAt(int index) => switch (_cache[index]) {
+    final File file => file,
+    _ => null,
+  };
+
   /// The number of (distinct) items in the cache.
   int get length => _cache.length;
   bool get isEmpty => _cache.isEmpty;

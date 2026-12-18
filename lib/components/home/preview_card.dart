@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:animations/animations.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
@@ -9,6 +10,7 @@ import 'package:saber/components/home/sync_indicator.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/file_manager/note_dates.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -203,6 +205,20 @@ class _PreviewCardState extends State<PreviewCard> {
                       ),
                     ),
                   ),
+                  // When selected (long press or right click): its dates.
+                  Positioned(
+                    left: 8,
+                    right: 8,
+                    bottom: 8,
+                    child: ValueListenableBuilder(
+                      valueListenable: expanded,
+                      builder: (context, expanded, _) => expanded
+                          ? IgnorePointer(
+                              child: NoteDatesInfo(filePath: widget.filePath),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ),
                   SyncIndicator(filePath: widget.filePath),
                 ],
               ),
@@ -296,4 +312,62 @@ class _ThumbnailState extends ChangeNotifier {
     null => false,
     _ => true,
   };
+}
+
+/// When the note at [filePath] was made and last changed.
+class NoteDatesInfo extends StatefulWidget {
+  const new({super.key, required this.filePath});
+
+  /// Without the extension.
+  final String filePath;
+
+  @override
+  State<NoteDatesInfo> createState() => _NoteDatesInfoState();
+}
+
+class _NoteDatesInfoState extends State<NoteDatesInfo> {
+  late final _dates = NoteDates.of(widget.filePath);
+
+  String _format(BuildContext context, DateTime? date) {
+    if (date == null) return t.home.noteDates.unknown;
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    try {
+      return DateFormat.yMMMd(locale).add_jm().format(date.toLocal());
+    } catch (_) {
+      // That language's date formats aren't loaded.
+      return DateFormat.yMMMd().add_jm().format(date.toLocal());
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FutureBuilder(
+      future: _dates,
+      builder: (context, snapshot) {
+        final dates = snapshot.data;
+        if (dates == null) return const SizedBox.shrink();
+        return DefaultTextStyle(
+          style: theme.textTheme.bodySmall!.copyWith(
+            color: theme.colorScheme.onSurface,
+          ),
+          child: Column(
+            crossAxisAlignment: .start,
+            mainAxisSize: .min,
+            children: [
+              Text(
+                t.home.noteDates.created(date: _format(context, dates.created)),
+              ),
+              Text(
+                t.home.noteDates.updated(date: _format(context, dates.updated)),
+              ),
+              Text(
+                t.home.noteDates.size(size: NoteDates.formatSize(dates.size)),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }

@@ -37,7 +37,7 @@ extension NextcloudClientExtension on NextcloudClient {
   static const reproducibleSalt = r'8MnPs64@R&mF8XjWeLrD';
 
   static NextcloudClient? withSavedDetails() {
-    if (!stows.loggedIn) return null;
+    if (!stows.ncLoggedIn) return null;
 
     final url = stows.url.value;
     final username = stows.username.value;

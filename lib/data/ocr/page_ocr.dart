@@ -82,23 +82,19 @@ class PageOcr {
       ..write(page.size.width.round())
       ..write('x')
       ..write(page.size.height.round());
-    for (final stroke in page.strokes) {
-      if (!isTextStroke(stroke)) continue;
-      if (stroke.isEmpty) continue;
-      final first = stroke.pathPoints.first, last = stroke.pathPoints.last;
-      buffer
-        ..write('|s')
-        ..write(stroke.toolId.id)
-        ..write(stroke.length)
-        ..write(',')
-        ..write(first.dx.round())
-        ..write(',')
-        ..write(first.dy.round())
-        ..write(',')
-        ..write(last.dx.round())
-        ..write(',')
-        ..write(last.dy.round());
-    }
+    // In any order: saving a note can reorder its strokes.
+    final strokes = <String>[
+      for (final stroke in page.strokes)
+        if (isTextStroke(stroke) && !stroke.isEmpty)
+          // Not the number of points: that drops when a stroke is first
+          // drawn smoothly, without the writing changing.
+          '|s${stroke.toolId.id},'
+              '${stroke.pathPoints.first.dx.round()},'
+              '${stroke.pathPoints.first.dy.round()},'
+              '${stroke.pathPoints.last.dx.round()},'
+              '${stroke.pathPoints.last.dy.round()}',
+    ]..sort();
+    strokes.forEach(buffer.write);
     void writeImage(EditorImage image) {
       final rect = image.dstRect;
       buffer
@@ -118,9 +114,18 @@ class PageOcr {
       if (image is PdfEditorImage) buffer.write('p${image.pdfPage}');
     }
 
+    // Pictures in any order too.
+    final images = <String>[];
     for (final image in page.images) {
+      final start = buffer.length;
       writeImage(image);
+      final text = buffer.toString();
+      images.add(text.substring(start));
+      buffer
+        ..clear()
+        ..write(text.substring(0, start));
     }
+    (images..sort()).forEach(buffer.write);
     final background = page.backgroundImage;
     if (background != null) {
       buffer.write('|b');

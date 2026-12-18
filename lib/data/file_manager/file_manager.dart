@@ -12,6 +12,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
@@ -473,6 +474,70 @@ class FileManager {
         if (previewFile.existsSync())
           deleteFile('$filePath.p', alsoDeleteAssets: false),
       ]);
+    }
+  }
+
+  /// Writes a note's assets ([filePath]`.0`, `.1`, …) and deletes any
+  /// after them.
+  ///
+  /// Every asset is read before any is written: a picture loaded from one
+  /// of these files may now have another number, and reading and writing
+  /// them at once could save one picture over another.
+  /// Files that already hold the right bytes aren't written again, so
+  /// they aren't uploaded again either.
+  ///
+  /// An asset that can't be read (its file has gone) is left out, so the
+  /// rest of the note can still be saved.
+  static Future<void> writeNoteAssets(
+    String filePath,
+    OrderedAssetCache assets,
+  ) async {
+    final allBytes = await Future.wait([
+      for (var i = 0; i < assets.length; ++i)
+        assets
+            .getBytes(i)
+            .then<List<int>?>(
+              (bytes) => bytes,
+              onError: (Object e) {
+                log.warning('Asset $i of $filePath is missing: $e');
+                return null;
+              },
+            ),
+    ]);
+    for (var i = 0; i < allBytes.length; ++i) {
+      final assetPath = '$filePath.$i';
+      final assetFile = getFile(assetPath);
+      final bytes = allBytes[i];
+      if (bytes == null) {
+        // Don't leave another picture in its place.
+        if (assetFile.existsSync()) await deleteFile(assetPath);
+        continue;
+      }
+      final source = assets.fileAt(i);
+      // Read from this very file, which nothing has written to since.
+      if (source != null && p.equals(source.path, assetFile.path)) continue;
+      if (await _fileHasBytes(assetFile, bytes)) continue;
+      await writeFile(assetPath, bytes, awaitWrite: true);
+    }
+    await removeUnusedAssets(filePath, numAssets: allBytes.length);
+  }
+
+  /// Writes [bytes] to [filePath] unless it already holds them,
+  /// so an unchanged file isn't uploaded again.
+  static Future<void> writeFileIfChanged(
+    String filePath,
+    List<int> bytes,
+  ) async {
+    if (await _fileHasBytes(getFile(_sanitisePath(filePath)), bytes)) return;
+    await writeFile(filePath, bytes, awaitWrite: true);
+  }
+
+  static Future<bool> _fileHasBytes(File file, List<int> bytes) async {
+    try {
+      if (await file.length() != bytes.length) return false;
+      return listEquals(await file.readAsBytes(), bytes);
+    } on FileSystemException {
+      return false;
     }
   }
 

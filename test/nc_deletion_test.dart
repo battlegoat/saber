@@ -9,6 +9,7 @@ import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/sync/remote_store.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
 import 'utils/test_random.dart';
@@ -82,7 +83,11 @@ void main() {
     expect(webDavFile.size, 0, reason: 'File should be empty on Nextcloud');
 
     // Sync the file from Nextcloud
-    syncFile.remoteFile = webDavFile;
+    syncFile.remoteFile = RemoteFile(
+      path: syncFile.remotePath,
+      size: webDavFile.size,
+      lastModified: webDavFile.lastModified,
+    );
     syncer.downloader.clearPending();
     syncer.downloader.enqueue(syncFile: syncFile);
     await syncer.downloader.waitUntilEmpty();

@@ -46,7 +46,15 @@ class const NextcloudProfile({super.key}) extends HookWidget {
 
     return ListTile(
       visualDensity: VisualDensity.standard,
-      onTap: () => context.push(RoutePaths.login),
+      onTap: () {
+        if (stows.googleCredentials.value.isNotEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(t.googleDrive.signOutOfGoogle)),
+          );
+          return;
+        }
+        context.push(RoutePaths.login);
+      },
       leading: ClipRSuperellipse(
         borderRadius: const .all(.circular(18)),
         child: pfp == null

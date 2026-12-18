@@ -42,8 +42,10 @@ import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/file_manager/note_dates.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/data/ocr/ocr_service.dart';
 import 'package:saber/data/ocr/page_ocr.dart';
 import 'package:saber/data/prefs.dart';
@@ -264,6 +266,7 @@ class EditorState extends State<Editor> {
 
   Future _loadCoreInfo(String filePath) async {
     coreInfo = await EditorCoreInfo.loadFromFilePath(filePath);
+    await OcrCache.applyTo(coreInfo);
     if (coreInfo.readOnly) {
       log.info('Loaded file as read-only: ${coreInfo.readOnlyReason}');
     }
@@ -1928,8 +1931,14 @@ class EditorState extends State<Editor> {
         changed = true;
       }
       if (changed && mounted) {
-        _ocrDirty = true;
-        autosaveAfterDelay();
+        if (history.isCurrentStateSaved) {
+          // Nothing else to save: keep the text aside rather than saving
+          // (and so updating) a note that wasn't changed.
+          await OcrCache.save(coreInfo);
+        } else {
+          _ocrDirty = true;
+          autosaveAfterDelay();
+        }
       }
     } catch (e, st) {
       log.warning('OCR failed: $e', e, st);
@@ -2006,6 +2015,8 @@ class EditorState extends State<Editor> {
     await _renameFileNow();
 
     final filePath = coreInfo.filePath + Editor.extension;
+    // Notes from before creation dates were kept: the file's own date.
+    coreInfo.created ??= NoteDates.fileCreated(filePath) ?? DateTime.now();
     final Uint8List bson;
     final OrderedAssetCache assets;
     coreInfo.assetCache.allowRemovingAssets = false;
@@ -2019,22 +2030,13 @@ class EditorState extends State<Editor> {
       coreInfo.assetCache.allowRemovingAssets = true;
     }
     try {
-      await Future.wait([
-        FileManager.writeFile(filePath, bson, awaitWrite: true),
-        for (int i = 0; i < assets.length; ++i)
-          assets
-              .getBytes(i)
-              .then(
-                (bytes) => FileManager.writeFile(
-                  '$filePath.$i',
-                  bytes,
-                  awaitWrite: true,
-                ),
-              ),
-        FileManager.removeUnusedAssets(filePath, numAssets: assets.length),
-      ]);
+      // Assets first, so a synced note never refers to a missing one.
+      await FileManager.writeNoteAssets(filePath, assets);
+      await FileManager.writeFile(filePath, bson, awaitWrite: true);
       savingState.value = .saved;
       history.markLastChangeAsSaved();
+      // Any text recognised before is in the note now.
+      unawaited(OcrCache.forget(coreInfo.filePath));
       _scheduleOcr();
     } catch (e, st) {
       log.severe('Failed to save file: $e', e, st);
@@ -2058,11 +2060,10 @@ class EditorState extends State<Editor> {
     );
     final thumbnailPng = await thumbnail.toByteData(format: .png);
     thumbnail.dispose();
-    await FileManager.writeFile(
+    await FileManager.writeFileIfChanged(
       // Note that this ends with .sbn2.p
       '$filePath.p',
       thumbnailPng!.buffer.asUint8List(),
-      awaitWrite: true,
     );
   }
 

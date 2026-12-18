@@ -46,7 +46,7 @@ void main() async {
     await syncer.interface.uploadRemoteFile(syncFile, upBytes);
 
     // Get the sync file again, this time starting with the remote file
-    final remoteFile = await syncer.interface.getWebDavFile(
+    final remoteFile = await syncer.interface.getRemoteFile(
       syncFile.remotePath,
     );
     if (remoteFile == null) fail('Remote file not found after upload');

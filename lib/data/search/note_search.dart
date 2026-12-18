@@ -2,6 +2,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/pages/editor/editor.dart';
 
 /// A line of searchable text in a note: a paragraph of a text box, or a
@@ -99,11 +100,17 @@ abstract class NoteSearch {
   }
 
   static Future<NoteText?> _load(String path) async {
-    final modified = FileManager.lastModified(path + Editor.extension);
+    var modified = FileManager.lastModified(path + Editor.extension);
+    // Text recognised since the note was saved counts as a change too.
+    final ocrModified = await OcrCache.lastModified(path);
+    if (ocrModified != null && ocrModified.isAfter(modified)) {
+      modified = ocrModified;
+    }
     final cached = _cache[path];
     if (cached != null && cached.modified == modified) return cached;
     try {
       final info = await EditorCoreInfo.loadFromFilePath(path);
+      await OcrCache.applyTo(info);
       final note = NoteText.fromCoreInfo(info, modified: modified);
       info.dispose();
       return _cache[path] = note;

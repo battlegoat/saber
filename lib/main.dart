@@ -29,6 +29,7 @@ import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/home.dart';
 import 'package:saber/pages/logs.dart';
 import 'package:saber/pages/user/login.dart';
+import 'package:stow/stow.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
 import 'package:workmanager/workmanager.dart';
@@ -128,15 +129,25 @@ Future<void> appRunner(List<String> args) async {
 }
 
 void startSyncAfterLoaded() async {
-  await stows.username.waitUntilRead();
-  await stows.encPassword.waitUntilRead();
+  final loginStows = <Stow<Object?, Object?, Object?>>[
+    stows.username,
+    stows.encPassword,
+    stows.key,
+    stows.googleCredentials,
+    stows.googleDriveEncrypted,
+  ];
+  for (final stow in loginStows) {
+    await stow.waitUntilRead();
+  }
 
-  stows.username.removeListener(startSyncAfterLoaded);
-  stows.encPassword.removeListener(startSyncAfterLoaded);
+  for (final stow in loginStows) {
+    stow.removeListener(startSyncAfterLoaded);
+  }
   if (!stows.loggedIn) {
     // try again when logged in
-    stows.username.addListener(startSyncAfterLoaded);
-    stows.encPassword.addListener(startSyncAfterLoaded);
+    for (final stow in loginStows) {
+      stow.addListener(startSyncAfterLoaded);
+    }
     return;
   }
 
