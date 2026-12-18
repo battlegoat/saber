@@ -93,17 +93,28 @@ class _SelectedItems {
 }
 
 class Editor extends StatefulWidget {
-  new({super.key, String? path, this.customTitle, this.pdfPath})
-    : initialPath = path != null
-          ? Future.value(path)
-          : FileManager.newFilePath('/'),
-      needsNaming = path == null;
+  new({
+    super.key,
+    String? path,
+    this.customTitle,
+    this.pdfPath,
+    this.initialSearch,
+    this.initialSearchPage,
+  }) : initialPath = path != null
+           ? Future.value(path)
+           : FileManager.newFilePath('/'),
+       needsNaming = path == null;
 
   final Future<String> initialPath;
   final bool needsNaming;
 
   final String? customTitle;
   final String? pdfPath;
+
+  /// If given, the note opens with its search showing this text, at the
+  /// first match on or after page [initialSearchPage] (counting from 0).
+  final String? initialSearch;
+  final int? initialSearchPage;
 
   /// The file extension used by the app.
   /// Files with this extension are
@@ -295,6 +306,31 @@ class EditorState extends State<Editor> {
     }
 
     _scheduleOcr(delay: const Duration(seconds: 2));
+
+    final search = widget.initialSearch;
+    if (search != null && search.isNotEmpty && mounted) {
+      // After the pages are laid out, so the match can be scrolled to.
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => openSearchFor(search, page: widget.initialSearchPage ?? 0),
+      );
+    }
+  }
+
+  /// Opens the search with [query], showing the first match on or after
+  /// [page].
+  void openSearchFor(String query, {int page = 0}) {
+    if (!mounted) return;
+    final matches = findInNote(query);
+    var index = matches.indexWhere((m) => _pageOfMatch(m) >= page);
+    if (index < 0 && matches.isNotEmpty) index = 0;
+    setState(() {
+      _searching = true;
+      _searchAutofocus = false;
+      _searchController.text = query;
+      _searchMatches = matches;
+      _searchIndex = index;
+    });
+    _showSearchMatch();
   }
 
   void _setState() => setState(() {});
@@ -1390,6 +1426,11 @@ class EditorState extends State<Editor> {
 
   /// Whether the search bar is showing in place of the title.
   var _searching = false;
+
+  /// Whether the search field takes the focus when it shows. Not when the
+  /// note is opened from a search of all notes: the keyboard would cover
+  /// the match.
+  var _searchAutofocus = true;
   final _searchController = TextEditingController();
   final _searchFocusNode = FocusNode(debugLabel: 'Text box search');
 
@@ -1406,7 +1447,10 @@ class EditorState extends State<Editor> {
       );
       return;
     }
-    setState(() => _searching = true);
+    setState(() {
+      _searching = true;
+      _searchAutofocus = true;
+    });
   }
 
   void closeSearch() {
@@ -1607,7 +1651,7 @@ class EditorState extends State<Editor> {
       child: TextField(
         controller: _searchController,
         focusNode: _searchFocusNode,
-        autofocus: true,
+        autofocus: _searchAutofocus,
         decoration: InputDecoration(
           border: InputBorder.none,
           hintText: t.editor.search.hint,

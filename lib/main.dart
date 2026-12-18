@@ -255,6 +255,10 @@ class const App({super.key}) extends StatefulWidget {
         builder: (context, state) => Editor(
           path: state.uri.queryParameters['path'],
           pdfPath: state.uri.queryParameters['pdfPath'],
+          initialSearch: state.uri.queryParameters['search'],
+          initialSearchPage: int.tryParse(
+            state.uri.queryParameters['page'] ?? '',
+          ),
         ),
       ),
       GoRoute(

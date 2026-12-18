@@ -23,6 +23,14 @@ home:
   welcome: Welcome to Saber
   invalidFormat: The file you selected is not supported. Please select an sbn, sbn2, sba, or pdf file.
   noFiles: No files found
+  searchNotes:
+    tooltip: Search all notes
+    hint: Search all notes
+    reading: Reading notes ($done of $total)
+    noResults: No notes found
+    page: Page $number
+    inName: In the note's name
+    moreMatches: $count more
   noPreviewAvailable: No preview available
   createNewNote: Tap the + button to create a new note
   backFolder: Go back to the previous folder

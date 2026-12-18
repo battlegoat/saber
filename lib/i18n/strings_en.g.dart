@@ -87,6 +87,8 @@ class Translations$home$en {
 	/// en: 'No files found'
 	String get noFiles => 'No files found';
 
+	late final Translations$home$searchNotes$en searchNotes = Translations$home$searchNotes$en.internal(_root);
+
 	/// en: 'No preview available'
 	String get noPreviewAvailable => 'No preview available';
 
@@ -404,6 +406,36 @@ class Translations$home$create$en {
 
 	/// en: 'Import note'
 	String get importNote => 'Import note';
+}
+
+// Path: home.searchNotes
+class Translations$home$searchNotes$en {
+	Translations$home$searchNotes$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Search all notes'
+	String get tooltip => 'Search all notes';
+
+	/// en: 'Search all notes'
+	String get hint => 'Search all notes';
+
+	/// en: 'Reading notes ($done of $total)'
+	String reading({required Object done, required Object total}) => 'Reading notes (${done} of ${total})';
+
+	/// en: 'No notes found'
+	String get noResults => 'No notes found';
+
+	/// en: 'Page $number'
+	String page({required Object number}) => 'Page ${number}';
+
+	/// en: 'In the note's name'
+	String get inName => 'In the note\'s name';
+
+	/// en: '$count more'
+	String moreMatches({required Object count}) => '${count} more';
 }
 
 // Path: home.newFolder

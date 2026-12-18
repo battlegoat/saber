@@ -14,8 +14,13 @@ abstract class RoutePaths {
 
   static const prefixOfHome = '/home';
 
-  static String editFilePath(String filePath) {
-    return '$edit?path=${Uri.encodeQueryComponent(filePath)}';
+  /// Opens the note at [filePath]. With [search], the note's search is
+  /// opened with that text, at the first match on or after page
+  /// [page] (counting from 0).
+  static String editFilePath(String filePath, {String? search, int? page}) {
+    return '$edit?path=${Uri.encodeQueryComponent(filePath)}'
+        '${search == null ? '' : '&search=${Uri.encodeQueryComponent(search)}'}'
+        '${page == null ? '' : '&page=$page'}';
   }
 
   static String editImportPdf(String filePath, String pdfPath) {
