@@ -1502,6 +1502,9 @@ class Translations$editor$selectionBar$en {
 
 	/// en: 'Duplicate'
 	String get duplicate => 'Duplicate';
+
+	/// en: 'Cut'
+	String get cut => 'Cut';
 }
 
 // Path: editor.menu
@@ -1523,6 +1526,12 @@ class Translations$editor$menu$en {
 
 	/// en: 'Duplicate page'
 	String get duplicatePage => 'Duplicate page';
+
+	/// en: 'Cut page'
+	String get cutPage => 'Cut page';
+
+	/// en: 'Paste page after this one'
+	String get pastePage => 'Paste page after this one';
 
 	/// en: 'Delete page'
 	String get deletePage => 'Delete page';

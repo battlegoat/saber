@@ -53,8 +53,23 @@ class CanvasImage extends StatefulHookWidget {
   static var activeListener = ChangeNotifier();
 
   /// The picture or text box that is active (tapped in select mode),
-  /// so Delete and Ctrl+X know what to act on.
-  static Object? activeItem;
+  /// so Delete and Ctrl+X know what to act on, and the toolbar offers Cut.
+  static final activeItemNotifier = ValueNotifier<Object?>(null);
+  static Object? _activeItem;
+  static Object? get activeItem => _activeItem;
+  static set activeItem(Object? item) {
+    _activeItem = item;
+    // Listeners can't be told during a build (e.g. when a text box leaves
+    // select mode), so they're told just after it.
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback(
+        (_) => activeItemNotifier.value = _activeItem,
+      );
+    } else {
+      activeItemNotifier.value = item;
+    }
+  }
 
   /// Records whether [item] is the active picture or text box.
   static void setItemActive(Object item, bool active) {

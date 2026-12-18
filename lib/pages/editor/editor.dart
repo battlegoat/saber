@@ -38,6 +38,7 @@ import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/page_clipboard.dart';
 import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
@@ -3427,18 +3428,59 @@ class EditorState extends State<Editor> {
         );
         autosaveAfterDelay();
       }),
+      cutPage: cutPage,
+      pastePageAfter: pastePageAfter,
       clearPage: clearPage,
-      deletePage: (int pageIndex) => setState(() {
-        if (coreInfo.readOnly) return;
-        final page = coreInfo.pages.removeAt(pageIndex);
-        createPage(pageIndex - 1);
-        history.recordChange(
-          HistoricPageDelete(pageIndex: pageIndex, page: page),
-        );
-        autosaveAfterDelay();
-      }),
+      deletePage: deletePage,
       transformationController: _transformationController,
     );
+  }
+
+  void deletePage(int pageIndex) => setState(() {
+    if (coreInfo.readOnly) return;
+    final page = coreInfo.pages.removeAt(pageIndex);
+    createPage(pageIndex - 1);
+    for (var i = pageIndex; i < coreInfo.pages.length; ++i) {
+      coreInfo.pages[i].updatePageIndex(i);
+    }
+    history.recordChange(HistoricPageDelete(pageIndex: pageIndex, page: page));
+    autosaveAfterDelay();
+  });
+
+  /// Cuts a page, to paste with [pastePageAfter] here or in another notebook.
+  Future<void> cutPage(int pageIndex) async {
+    if (coreInfo.readOnly) return;
+    await PageClipboard.cut(coreInfo.pages[pageIndex]);
+    if (!mounted) return;
+    deletePage(pageIndex);
+  }
+
+  /// Pastes the page last cut (in any notebook) after page [pageIndex].
+  void pastePageAfter(int pageIndex) {
+    if (coreInfo.readOnly) return;
+    final page = PageClipboard.paste(coreInfo);
+    if (page == null) return;
+    page.backgroundImage
+      ?..onMoveImage = onMoveImage
+      ..onDeleteImage = onDeleteImage
+      ..onMiscChange = autosaveAfterDelay;
+    for (final image in page.images) {
+      image
+        ..onMoveImage = onMoveImage
+        ..onDeleteImage = onDeleteImage
+        ..onMiscChange = autosaveAfterDelay;
+    }
+    page.textBoxes.forEach(listenToTextBox);
+    setState(() {
+      coreInfo.pages.insert(pageIndex + 1, page);
+      for (var i = pageIndex + 1; i < coreInfo.pages.length; ++i) {
+        coreInfo.pages[i].updatePageIndex(i);
+      }
+      history.recordChange(
+        HistoricPageInsert(pageIndex: pageIndex + 1, page: page),
+      );
+    });
+    autosaveAfterDelay();
   }
 
   void insertPageAfter(int pageIndex) => setState(() {

@@ -391,11 +391,14 @@ editor:
   selectionBar:
     delete: Delete
     duplicate: Duplicate
+    cut: Cut
   menu:
     clearPage: Clear page $page/$totalPages
     clearAllPages: Clear all pages
     insertPage: Insert page below
     duplicatePage: Duplicate page
+    cutPage: Cut page
+    pastePage: Paste page after this one
     deletePage: Delete page
     lineHeight: Line height
     lineHeightDescription: Also controls the text size for typed notes

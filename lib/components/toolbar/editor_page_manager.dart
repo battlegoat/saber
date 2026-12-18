@@ -5,6 +5,7 @@ import 'package:saber/components/canvas/canvas_preview.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
+import 'package:saber/data/editor/page_clipboard.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class EditorPageManager extends StatefulWidget {
@@ -15,6 +16,8 @@ class EditorPageManager extends StatefulWidget {
     required this.redrawAndSave,
     required this.insertPageAfter,
     required this.duplicatePage,
+    required this.cutPage,
+    required this.pastePageAfter,
     required this.clearPage,
     required this.deletePage,
     required this.transformationController,
@@ -26,6 +29,12 @@ class EditorPageManager extends StatefulWidget {
 
   final void Function(int) insertPageAfter;
   final void Function(int) duplicatePage;
+
+  /// Cuts the page to [PageClipboard], to paste here or in another notebook.
+  final Future<void> Function(int) cutPage;
+
+  /// Pastes the page in [PageClipboard] after this one.
+  final void Function(int) pastePageAfter;
   final void Function(int) clearPage;
   final void Function(int) deletePage;
 
@@ -95,58 +104,97 @@ class _EditorPageManagerState extends State<EditorPageManager> {
                       ),
                     ],
                   ),
-                  Row(
-                    mainAxisAlignment: .center,
-                    children: [
-                      IconButton(
-                        tooltip: t.editor.menu.insertPage,
-                        icon: const AdaptiveIcon(
-                          icon: Icons.insert_page_break,
-                          cupertinoIcon: CupertinoIcons.add,
-                        ),
-                        onPressed: () => setState(() {
-                          widget.insertPageAfter(pageIndex);
-                          scrollToPage(pageIndex + 1);
-                        }),
+                  // Compact, so all six fit in the list's width.
+                  IconButtonTheme(
+                    data: IconButtonThemeData(
+                      style: IconButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
                       ),
-                      IconButton(
-                        tooltip: t.editor.menu.duplicatePage,
-                        icon: const AdaptiveIcon(
-                          icon: Icons.content_copy,
-                          cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: .center,
+                      children: [
+                        IconButton(
+                          tooltip: t.editor.menu.insertPage,
+                          icon: const AdaptiveIcon(
+                            icon: Icons.insert_page_break,
+                            cupertinoIcon: CupertinoIcons.add,
+                          ),
+                          onPressed: () => setState(() {
+                            widget.insertPageAfter(pageIndex);
+                            scrollToPage(pageIndex + 1);
+                          }),
                         ),
-                        onPressed: () => setState(() {
-                          widget.duplicatePage(pageIndex);
-                          scrollToPage(pageIndex + 1);
-                        }),
-                      ),
-                      IconButton(
-                        tooltip: t.editor.menu.clearPage(
-                          page: pageIndex + 1,
-                          totalPages: widget.coreInfo.pages.length,
+                        IconButton(
+                          tooltip: t.editor.menu.duplicatePage,
+                          icon: const AdaptiveIcon(
+                            icon: Icons.content_copy,
+                            cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                          ),
+                          onPressed: () => setState(() {
+                            widget.duplicatePage(pageIndex);
+                            scrollToPage(pageIndex + 1);
+                          }),
                         ),
-                        icon: const Icon(Icons.cleaning_services),
-                        onPressed: isEmptyLastPage
-                            ? null
-                            : () => setState(() {
-                                widget.clearPage(pageIndex);
-                                scrollToPage(pageIndex);
-                              }),
-                      ),
-                      IconButton(
-                        tooltip: t.editor.menu.deletePage,
-                        icon: const AdaptiveIcon(
-                          icon: Icons.delete,
-                          cupertinoIcon: CupertinoIcons.delete,
+                        IconButton(
+                          tooltip: t.editor.menu.cutPage,
+                          icon: const AdaptiveIcon(
+                            icon: Icons.content_cut,
+                            cupertinoIcon: CupertinoIcons.scissors,
+                          ),
+                          onPressed: isEmptyLastPage
+                              ? null
+                              : () async {
+                                  await widget.cutPage(pageIndex);
+                                  if (!mounted) return;
+                                  setState(() {});
+                                  scrollToPage(pageIndex);
+                                },
                         ),
-                        onPressed: isEmptyLastPage
-                            ? null
-                            : () => setState(() {
-                                widget.deletePage(pageIndex);
-                                scrollToPage(pageIndex);
-                              }),
-                      ),
-                    ],
+                        ValueListenableBuilder(
+                          valueListenable: PageClipboard.clipped,
+                          builder: (context, clipped, _) => IconButton(
+                            tooltip: t.editor.menu.pastePage,
+                            icon: const AdaptiveIcon(
+                              icon: Icons.content_paste,
+                              cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                            ),
+                            onPressed: clipped == null
+                                ? null
+                                : () => setState(() {
+                                    widget.pastePageAfter(pageIndex);
+                                    scrollToPage(pageIndex + 1);
+                                  }),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: t.editor.menu.clearPage(
+                            page: pageIndex + 1,
+                            totalPages: widget.coreInfo.pages.length,
+                          ),
+                          icon: const Icon(Icons.cleaning_services),
+                          onPressed: isEmptyLastPage
+                              ? null
+                              : () => setState(() {
+                                  widget.clearPage(pageIndex);
+                                  scrollToPage(pageIndex);
+                                }),
+                        ),
+                        IconButton(
+                          tooltip: t.editor.menu.deletePage,
+                          icon: const AdaptiveIcon(
+                            icon: Icons.delete,
+                            cupertinoIcon: CupertinoIcons.delete,
+                          ),
+                          onPressed: isEmptyLastPage
+                              ? null
+                              : () => setState(() {
+                                  widget.deletePage(pageIndex);
+                                  scrollToPage(pageIndex);
+                                }),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),

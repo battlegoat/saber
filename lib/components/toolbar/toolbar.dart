@@ -8,6 +8,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:keybinder/keybinder.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/uni_icon.dart';
@@ -79,6 +80,8 @@ class Toolbar extends StatefulWidget {
   final VoidCallback paste;
 
   /// Ctrl+X: cuts the selected picture, text box or lasso selection.
+  /// The paste button offers it instead while a picture or text box is
+  /// selected.
   final VoidCallback cut;
 
   /// Delete or Backspace: deletes the selected picture, text box
@@ -284,6 +287,7 @@ class _ToolbarState extends State<Toolbar> {
               ),
               .select => SelectionBar(
                 duplicateSelection: widget.duplicateSelection,
+                cutSelection: widget.cut,
                 deleteSelection: widget.deleteSelection,
               ),
             },
@@ -535,15 +539,30 @@ class _ToolbarState extends State<Toolbar> {
                   cupertinoIcon: CupertinoIcons.photo,
                 ),
               ),
-              ToolbarIconButton(
-                tooltip: t.editor.toolbar.pastePhoto,
-                enabled: !widget.readOnly,
-                onPressed: widget.paste,
-                padding: buttonPadding,
-                child: const AdaptiveIcon(
-                  icon: Icons.content_paste,
-                  cupertinoIcon: CupertinoIcons.doc_on_clipboard,
-                ),
+              ValueListenableBuilder(
+                valueListenable: CanvasImage.activeItemNotifier,
+                builder: (context, activeItem, _) =>
+                    activeItem != null && widget.currentTool is Select
+                    ? ToolbarIconButton(
+                        tooltip: t.editor.selectionBar.cut,
+                        enabled: !widget.readOnly,
+                        onPressed: widget.cut,
+                        padding: buttonPadding,
+                        child: const AdaptiveIcon(
+                          icon: Icons.content_cut,
+                          cupertinoIcon: CupertinoIcons.scissors,
+                        ),
+                      )
+                    : ToolbarIconButton(
+                        tooltip: t.editor.toolbar.pastePhoto,
+                        enabled: !widget.readOnly,
+                        onPressed: widget.paste,
+                        padding: buttonPadding,
+                        child: const AdaptiveIcon(
+                          icon: Icons.content_paste,
+                          cupertinoIcon: CupertinoIcons.doc_on_clipboard,
+                        ),
+                      ),
               ),
               ToolbarIconButton(
                 tooltip: t.editor.toolbar.text,
