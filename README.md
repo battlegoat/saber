@@ -14,6 +14,8 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - Search of all documents is available from home menu
 - Sync supported for Google Drive in addition to WebDAV (encryption optional)
 - In Google Drive version, support for "email to notebook" feature (needs worker that saves content to a GDrive folder)
+- Pictures and text boxes can be Cut and then pasted (instead of "duplicate")
+- Pages can be cut from one notebook and pasted into another
 
 
 Currently I have only updated the Windows and Android versions.
