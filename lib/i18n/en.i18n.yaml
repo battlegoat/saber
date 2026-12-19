@@ -436,6 +436,16 @@ editor:
     allowEditing: Allow editing
   quill:
     typeSomething: Type something here…
+  handwriting:
+    title: Handwriting to text
+    hint: Write with your pen, then tap OK.
+    downloading: Downloading handwriting recognition (about 20 MB). This needs the internet, but only the first time.
+    notInstalled: Handwriting recognition isn't installed on this computer.
+    couldNotRead: Couldn't read that. Try writing it again a bit larger.
+    undo: Undo last stroke
+    clear: Clear
+    cancel: Cancel
+    ok: OK
   hud:
     unlockZoom: Unlock zoom
     lockZoom: Lock zoom

@@ -33,6 +33,7 @@ class Canvas extends StatelessWidget {
     this.onDragTextBox,
     this.onRotateImage,
     this.onEditTextBox,
+    this.onPenTapTextBox,
     this.onPointerDownOnPage,
   });
 
@@ -59,6 +60,7 @@ class Canvas extends StatelessWidget {
   onDragTextBox;
   final void Function(EditorImage image)? onRotateImage;
   final void Function(EditorTextBox textBox)? onEditTextBox;
+  final void Function(EditorTextBox textBox)? onPenTapTextBox;
   final void Function(int pageIndex, Offset position)? onPointerDownOnPage;
 
   OnyxStrokeStyle _getOnyxTool(Tool currentTool) {
@@ -151,6 +153,7 @@ class Canvas extends StatelessWidget {
                       onDragTextBox: onDragTextBox,
                       onRotateImage: onRotateImage,
                       onEditTextBox: onEditTextBox,
+                      onPenTapTextBox: onPenTapTextBox,
                       onPointerDownOnPage: onPointerDownOnPage,
                     ),
                   ),

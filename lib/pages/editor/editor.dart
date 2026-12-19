@@ -22,6 +22,7 @@ import 'package:saber/components/canvas/canvas.dart';
 import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
+import 'package:saber/components/canvas/handwriting_pad.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/canvas/search_highlight.dart';
@@ -46,6 +47,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/file_manager/note_dates.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
+import 'package:saber/data/ocr/handwriting_reader.dart';
 import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/data/ocr/ocr_service.dart';
 import 'package:saber/data/ocr/page_ocr.dart';
@@ -1799,6 +1801,48 @@ class EditorState extends State<Editor> {
     });
   }
 
+  /// The text box whose handwriting pad is open. It's kept while it has no
+  /// focus, even if it's empty.
+  EditorTextBox? _writingTextBox;
+
+  /// Opens a pad to write in by hand, and puts the writing in [textBox] as
+  /// text, at its cursor.
+  Future<void> writeInTextBox(EditorTextBox textBox) async {
+    if (coreInfo.readOnly || !HandwritingPad.isSupported) return;
+    if (_writingTextBox != null) return;
+    _writingTextBox = textBox;
+    final String? text;
+    try {
+      text = await HandwritingPad.show(context);
+    } finally {
+      _writingTextBox = null;
+    }
+    if (!mounted) return;
+
+    if (text != null) {
+      final controller = textBox.quill.controller;
+      final existing = controller.document.toPlainText();
+      final end = controller.selection.end.clamp(0, existing.length - 1);
+      final start = controller.selection.start.clamp(0, end);
+      final inserted = HandwritingReader.spaced(text, existing, start, end);
+      controller.replaceText(
+        start,
+        end - start,
+        inserted,
+        TextSelection.collapsed(offset: start + inserted.length),
+      );
+    }
+
+    // Keep editing the box, so another pen tap writes more.
+    textBox.quill.focusNode.requestFocus();
+    quillFocus.value = textBox.quill;
+    if (text == null) return;
+    // Focusing it opens the keyboard, which is in the way of a pen.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      SystemChannels.textInput.invokeMethod<void>('TextInput.hide');
+    });
+  }
+
   EditorTextBox? _focusedTextBox() {
     for (final page in coreInfo.pages) {
       for (final textBox in page.textBoxes) {
@@ -1819,6 +1863,7 @@ class EditorState extends State<Editor> {
   /// Empty text boxes are removed once they're no longer being edited.
   void _removeTextBoxIfEmptyAndUnfocused(EditorTextBox textBox) {
     if (!textBox.isEmpty || textBox.quill.focusNode.hasFocus) return;
+    if (textBox == _writingTextBox) return;
     if (textBox.pageIndex < 0 || textBox.pageIndex >= coreInfo.pages.length) {
       return;
     }
@@ -3420,6 +3465,7 @@ class EditorState extends State<Editor> {
       onDragTextBox: onDragTextBox,
       onRotateImage: onRotateImage,
       onEditTextBox: editTextBox,
+      onPenTapTextBox: writeInTextBox,
       onPointerDownOnPage: onPointerDownOnPage,
       currentStrokeDetectedShape:
           currentTool is ShapePen && currentStroke != null

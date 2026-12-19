@@ -38,6 +38,7 @@ class InnerCanvas extends StatefulWidget {
     this.onDragTextBox,
     this.onRotateImage,
     this.onEditTextBox,
+    this.onPenTapTextBox,
     this.onPointerDownOnPage,
   });
 
@@ -75,6 +76,7 @@ class InnerCanvas extends StatefulWidget {
 
   /// Switches to text mode to edit a text box (double tap in select mode).
   final void Function(EditorTextBox textBox)? onEditTextBox;
+  final void Function(EditorTextBox textBox)? onPenTapTextBox;
 
   /// Called whenever a pointer touches the page, with where it touched,
   /// so pasted pictures can go there.
@@ -217,6 +219,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
                       onMove: widget.onMoveTextBox,
                       onDrag: widget.onDragTextBox,
                       onEdit: widget.onEditTextBox,
+                      onPenTap: widget.onPenTapTextBox,
                     ),
                   PageSearchHighlight(pageIndex: widget.pageIndex),
                 ],

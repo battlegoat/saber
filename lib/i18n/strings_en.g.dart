@@ -384,6 +384,7 @@ class Translations$editor$en {
 	late final Translations$editor$readOnlyBanner$en readOnlyBanner = Translations$editor$readOnlyBanner$en.internal(_root);
 	late final Translations$editor$versionTooNew$en versionTooNew = Translations$editor$versionTooNew$en.internal(_root);
 	late final Translations$editor$quill$en quill = Translations$editor$quill$en.internal(_root);
+	late final Translations$editor$handwriting$en handwriting = Translations$editor$handwriting$en.internal(_root);
 	late final Translations$editor$hud$en hud = Translations$editor$hud$en.internal(_root);
 
 	/// en: 'Pages'
@@ -1628,6 +1629,42 @@ class Translations$editor$quill$en {
 
 	/// en: 'Type something here…'
 	String get typeSomething => 'Type something here…';
+}
+
+// Path: editor.handwriting
+class Translations$editor$handwriting$en {
+	Translations$editor$handwriting$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Handwriting to text'
+	String get title => 'Handwriting to text';
+
+	/// en: 'Write with your pen, then tap OK.'
+	String get hint => 'Write with your pen, then tap OK.';
+
+	/// en: 'Downloading handwriting recognition (about 20 MB). This needs the internet, but only the first time.'
+	String get downloading => 'Downloading handwriting recognition (about 20 MB). This needs the internet, but only the first time.';
+
+	/// en: 'Handwriting recognition isn't installed on this computer.'
+	String get notInstalled => 'Handwriting recognition isn\'t installed on this computer.';
+
+	/// en: 'Couldn't read that. Try writing it again a bit larger.'
+	String get couldNotRead => 'Couldn\'t read that. Try writing it again a bit larger.';
+
+	/// en: 'Undo last stroke'
+	String get undo => 'Undo last stroke';
+
+	/// en: 'Clear'
+	String get clear => 'Clear';
+
+	/// en: 'Cancel'
+	String get cancel => 'Cancel';
+
+	/// en: 'OK'
+	String get ok => 'OK';
 }
 
 // Path: editor.hud

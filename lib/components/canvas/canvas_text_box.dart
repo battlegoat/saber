@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:math';
 
 import 'package:defer_pointer/defer_pointer.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
@@ -29,6 +31,7 @@ class CanvasTextBox extends StatefulWidget {
     this.onMove,
     this.onDrag,
     this.onEdit,
+    this.onPenTap,
   }) : super(
          // While dragging, the editor may move the box to another page.
          // A global key lets this widget (and the drag) follow it there.
@@ -62,6 +65,10 @@ class CanvasTextBox extends StatefulWidget {
   /// to switch to text mode and edit it.
   final void Function(EditorTextBox textBox)? onEdit;
 
+  /// Called when the box is tapped with a pen while it's being edited,
+  /// to write in it by hand.
+  final void Function(EditorTextBox textBox)? onPenTap;
+
   /// The search match to highlight, set by the editor's search bar.
   static final searchMatch = ValueNotifier<TextBoxSearchMatch?>(null);
 
@@ -91,6 +98,30 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
   Rect? dragStartRect;
 
   final _stackKey = GlobalKey();
+
+  /// A pen press that started while this box was being edited.
+  PointerDownEvent? _penDown;
+
+  void _onPointerDown(PointerDownEvent event) {
+    final isPenPress =
+        event.kind == PointerDeviceKind.stylus &&
+        event.buttons & kSecondaryStylusButton == 0 &&
+        event.buttons & kPrimaryStylusButton == 0;
+    _penDown = isPenPress && textBox.quill.focusNode.hasFocus ? event : null;
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    final down = _penDown;
+    _penDown = null;
+    if (down == null || event.pointer != down.pointer) return;
+    // Not a drag or long press, which select text.
+    if ((event.position - down.position).distance > kTouchSlop) return;
+    if (event.timeStamp - down.timeStamp >= kLongPressTimeout) return;
+    // Let the editor move its cursor to the tap first.
+    scheduleMicrotask(() {
+      if (mounted) widget.onPenTap?.call(textBox);
+    });
+  }
 
   EditorTextBox get textBox => widget.textBox;
 
@@ -236,7 +267,11 @@ class _CanvasTextBoxState extends State<CanvasTextBox> {
                 ),
                 child: IgnorePointer(
                   ignoring: !widget.textEditing || widget.readOnly,
-                  child: editor,
+                  child: Listener(
+                    onPointerDown: _onPointerDown,
+                    onPointerUp: _onPointerUp,
+                    child: editor,
+                  ),
                 ),
               ),
             ),
