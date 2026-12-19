@@ -398,6 +398,49 @@ class TextBoxSearchMatch {
   final int end;
 }
 
+RenderEditor? _findEditor(RenderObject root) {
+  RenderEditor? found;
+  void visit(RenderObject child) {
+    if (found != null) return;
+    if (child is RenderEditor) {
+      found = child;
+    } else {
+      child.visitChildren(visit);
+    }
+  }
+
+  root.visitChildren(visit);
+  return found;
+}
+
+/// Where typing goes in [textBox], on the screen: the line the text cursor
+/// is on, or the whole box if it's empty (its hint may take a few lines).
+/// Null if the box isn't laid out.
+Rect? globalTypingRect(EditorTextBox textBox) {
+  final root = textBox.quill.focusNode.context?.findRenderObject();
+  if (root == null || !root.attached) return null;
+  final editor = root is RenderEditor ? root : _findEditor(root);
+  if (editor == null || !editor.attached || !editor.hasSize) return null;
+
+  if (textBox.isEmpty) {
+    return Rect.fromPoints(
+      editor.localToGlobal(Offset.zero),
+      editor.localToGlobal(editor.size.bottomRight(Offset.zero)),
+    );
+  }
+
+  final quill = textBox.quill.controller;
+  final offset = quill.selection.extentOffset.clamp(
+    0,
+    quill.document.length - 1,
+  );
+  final caret = editor.getLocalRectForCaret(TextPosition(offset: offset));
+  return Rect.fromPoints(
+    editor.localToGlobal(caret.topLeft),
+    editor.localToGlobal(caret.bottomRight),
+  );
+}
+
 /// Paints a highlight behind the words of a [TextBoxSearchMatch],
 /// using the laid-out text of the box's editor.
 class _SearchHighlightPainter extends CustomPainter {
@@ -406,21 +449,6 @@ class _SearchHighlightPainter extends CustomPainter {
   final GlobalKey stackKey;
   final TextBoxSearchMatch match;
   final Color color;
-
-  static RenderEditor? _findEditor(RenderObject root) {
-    RenderEditor? found;
-    void visit(RenderObject child) {
-      if (found != null) return;
-      if (child is RenderEditor) {
-        found = child;
-      } else {
-        child.visitChildren(visit);
-      }
-    }
-
-    root.visitChildren(visit);
-    return found;
-  }
 
   @override
   void paint(Canvas canvas, Size size) {

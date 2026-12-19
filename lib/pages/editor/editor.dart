@@ -1425,6 +1425,49 @@ class EditorState extends State<Editor> {
       if (!mounted) return;
       textBox.quill.focusNode.requestFocus();
       quillFocus.value = textBox.quill;
+      _keepCaretVisible();
+    });
+  }
+
+  /// Space to leave between the text cursor and the canvas's edges.
+  static const _caretMargin = 24.0;
+
+  /// Whether [_keepCaretVisible] is waiting for the next layout. Scrolling
+  /// twice for one layout would go twice as far as needed.
+  var _keepCaretVisiblePending = false;
+
+  /// After the next layout, scrolls just enough to show the text cursor of
+  /// the text box being edited, e.g. when the on-screen keyboard opens
+  /// over it. Does nothing if the cursor is already in view.
+  void _keepCaretVisible() {
+    if (_keepCaretVisiblePending) return;
+    _keepCaretVisiblePending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _keepCaretVisiblePending = false;
+      if (!mounted) return;
+      final textBox = _focusedTextBox();
+      if (textBox == null) return;
+      final caret = globalTypingRect(textBox);
+      final canvasBox = _canvasGestureDetectorKey.currentContext
+          ?.findRenderObject();
+      if (caret == null || canvasBox is! RenderBox || !canvasBox.attached) {
+        return;
+      }
+
+      final top = canvasBox.globalToLocal(caret.topLeft).dy;
+      final bottom = canvasBox.globalToLocal(caret.bottomRight).dy;
+      final viewHeight = canvasBox.size.height;
+      final double dy;
+      if (top < _caretMargin || bottom - top > viewHeight - 2 * _caretMargin) {
+        dy = _caretMargin - top;
+      } else if (bottom > viewHeight - _caretMargin) {
+        dy = viewHeight - _caretMargin - bottom;
+      } else {
+        return;
+      }
+      if (dy.abs() < 0.5) return;
+      _transformationController.value = _transformationController.value.clone()
+        ..leftTranslateByDouble(0, dy, 0, 1);
     });
   }
 
@@ -1752,6 +1795,7 @@ class EditorState extends State<Editor> {
       textBox.quill.controller.moveCursorToEnd();
       textBox.quill.focusNode.requestFocus();
       quillFocus.value = textBox.quill;
+      _keepCaretVisible();
     });
   }
 
@@ -1796,6 +1840,7 @@ class EditorState extends State<Editor> {
       if (undoRedoButtonsNeedUpdating) {
         setState(() {});
       }
+      _keepCaretVisible();
       autosaveAfterDelay();
     });
     quill.focusNode.addListener(() => _onTextBoxFocusChange(textBox));
@@ -2868,7 +2913,7 @@ class EditorState extends State<Editor> {
         stows.editorToolbarAlignment.value == .left ||
         stows.editorToolbarAlignment.value == .right;
 
-    final Widget canvas = CanvasGestureDetector(
+    final Widget canvasDetector = CanvasGestureDetector(
       key: _canvasGestureDetectorKey,
       filePath: coreInfo.filePath,
       isDrawGesture: isDrawGesture,
@@ -2903,6 +2948,14 @@ class EditorState extends State<Editor> {
         );
       },
       transformationController: _transformationController,
+    );
+    // The canvas shrinks when the on-screen keyboard opens.
+    final Widget canvas = NotificationListener<SizeChangedLayoutNotification>(
+      onNotification: (_) {
+        _keepCaretVisible();
+        return true;
+      },
+      child: SizeChangedLayoutNotifier(child: canvasDetector),
     );
 
     final readonlyBanner = ReadOnlyBanner(
