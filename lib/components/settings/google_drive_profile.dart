@@ -145,7 +145,7 @@ class const GoogleDriveProfile({super.key}) extends HookWidget {
       navigator.pop();
       _startSyncing();
     } catch (e, st) {
-      log.warning('Google sign-in failed', e, st);
+      log.warning('Google sign-in failed: $e', e, st);
       if (cancelled) return;
       navigator.pop();
       messenger.showSnackBar(

@@ -8,6 +8,7 @@ import 'package:googleapis_auth/auth_io.dart';
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/sync/google_sign_in_flow.dart';
 import 'package:saber/data/sync/remote_store.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -356,12 +357,12 @@ abstract class GoogleDriveAuth {
   static Future<void> signIn() async {
     final base = http.Client();
     try {
-      final credentials = await obtainAccessCredentialsViaUserConsent(
-        clientId,
-        scopes,
-        base,
-        (url) => launchUrl(Uri.parse(url), mode: .externalApplication),
-      );
+      final credentials = await GoogleSignInFlow(
+        clientId: clientId,
+        scopes: scopes,
+        client: base,
+        openBrowser: (url) => launchUrl(url, mode: .externalApplication),
+      ).run();
       stows.googleCredentials.value = jsonEncode(credentials.toJson());
       _closeClient();
       final api = drive.DriveApi(client()!);
