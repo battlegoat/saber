@@ -17,6 +17,10 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - Pictures and text boxes can be Cut and then pasted (instead of "duplicate")
 - Pages can be cut from one notebook and pasted into another
 - When starting a text box on phone/tablet, page will scroll to keep text box visible when keyboard pops up
+- On devices with Pen (tablets) - pen touch in text box will open a handwriting-to-text conversion window
+- New document view added - row list view
+- Notes can be pinned (sort at top)
+- Notes can be archived (sent to archive folder, not part of search)
 - 
 
 
