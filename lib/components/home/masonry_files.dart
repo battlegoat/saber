@@ -81,6 +81,11 @@ class _MasonryFilesState extends State<MasonryFiles> {
           itemCount: widget.files.length,
           itemBuilder: itemBuilder,
         ),
+        .rows => SliverList.separated(
+          itemCount: widget.files.length,
+          itemBuilder: itemBuilder,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+        ),
       },
     );
   }

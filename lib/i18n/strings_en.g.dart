@@ -104,6 +104,8 @@ class Translations$home$en {
 	late final Translations$home$newFolder$en newFolder = Translations$home$newFolder$en.internal(_root);
 	late final Translations$home$renameNote$en renameNote = Translations$home$renameNote$en.internal(_root);
 	late final Translations$home$moveNote$en moveNote = Translations$home$moveNote$en.internal(_root);
+	late final Translations$home$pinNote$en pinNote = Translations$home$pinNote$en.internal(_root);
+	late final Translations$home$archiveNote$en archiveNote = Translations$home$archiveNote$en.internal(_root);
 
 	/// en: 'Delete note'
 	String get deleteNote => 'Delete note';
@@ -500,6 +502,9 @@ class Translations$home$searchNotes$en {
 
 	/// en: '$count more'
 	String moreMatches({required Object count}) => '${count} more';
+
+	/// en: 'Include archived notes'
+	String get includeArchive => 'Include archived notes';
 }
 
 // Path: home.noteDates
@@ -608,6 +613,36 @@ class Translations$home$moveNote$en {
 
 	/// en: '$n notes will be renamed to avoid conflicts'
 	String numberRenamedTo({required Object n}) => '${n} notes will be renamed to avoid conflicts';
+}
+
+// Path: home.pinNote
+class Translations$home$pinNote$en {
+	Translations$home$pinNote$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Pin to the top of Recent notes'
+	String get pin => 'Pin to the top of Recent notes';
+
+	/// en: 'Unpin'
+	String get unpin => 'Unpin';
+}
+
+// Path: home.archiveNote
+class Translations$home$archiveNote$en {
+	Translations$home$archiveNote$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Move to the Archive folder'
+	String get archive => 'Move to the Archive folder';
+
+	/// en: 'Moved to the Archive folder'
+	String get archived => 'Moved to the Archive folder';
 }
 
 // Path: home.deleteNoteDialog
@@ -722,6 +757,9 @@ class Translations$home$layout$en {
 
 	/// en: 'Simple grid'
 	String get simpleGrid => 'Simple grid';
+
+	/// en: 'Rows'
+	String get rows => 'Rows';
 }
 
 // Path: sentry.consent
@@ -1674,6 +1712,9 @@ class Translations$editor$hud$en {
 	final Translations _root; // ignore: unused_field
 
 	// Translations
+
+	/// en: 'Zoom and panning locks'
+	String get menu => 'Zoom and panning locks';
 
 	/// en: 'Unlock zoom'
 	String get unlockZoom => 'Unlock zoom';

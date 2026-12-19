@@ -50,6 +50,10 @@ abstract class NoteDates {
     return '${size.toStringAsFixed(size < 10 ? 1 : 0)} ${units[unit]}';
   }
 
+  /// For each note read: when it had last been changed, and when it was
+  /// made. Kept because reading a big note is slow.
+  static final _created = <String, (DateTime, DateTime?)>{};
+
   /// When the note at [notePath] (without extension) was made and last
   /// changed, and its [sizeOf]. A date is null if it isn't known.
   static Future<({DateTime? created, DateTime? updated, int size})> of(
@@ -59,15 +63,21 @@ abstract class NoteDates {
     if (!FileManager.doesFileExist(filePath)) {
       return (created: null, updated: null, size: 0);
     }
+    final modified = FileManager.lastModified(filePath);
     DateTime? created;
-    try {
-      final info = await EditorCoreInfo.loadFromFilePath(
-        notePath,
-        onlyFirstPage: true,
-      );
-      created = info.created;
-      info.dispose();
-    } catch (_) {}
+    if (_created[notePath] case (final at, final date) when at == modified) {
+      created = date;
+    } else {
+      try {
+        final info = await EditorCoreInfo.loadFromFilePath(
+          notePath,
+          onlyFirstPage: true,
+        );
+        created = info.created;
+        info.dispose();
+        _created[notePath] = (modified, created);
+      } catch (_) {}
+    }
     return (
       created: created ?? fileCreated(filePath),
       updated: FileManager.lastModified(filePath),

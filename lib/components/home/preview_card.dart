@@ -11,6 +11,7 @@ import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/file_manager/note_dates.dart';
+import 'package:saber/data/file_manager/pinned_notes.dart';
 import 'package:saber/data/is_this_a_test.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
@@ -83,6 +84,13 @@ class _PreviewCardState extends State<PreviewCard> {
     widget.toggleSelection(widget.filePath, expanded.value);
   }
 
+  @override
+  void didUpdateWidget(covariant PreviewCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // E.g. unselected after being pinned.
+    expanded.value = widget.selected;
+  }
+
   Timer? _refreshThumbnailTimer;
   void _refreshThumbnailAfterDelay() {
     _refreshThumbnailTimer?.cancel();
@@ -90,6 +98,78 @@ class _PreviewCardState extends State<PreviewCard> {
       thumbnail.image?.evict();
       thumbnail.markAsChanged();
     });
+  }
+
+  /// The rows layout: a small thumbnail, with the name, dates and size
+  /// beside it.
+  Widget _buildRow(BuildContext context, {required bool invert}) {
+    final colorScheme = ColorScheme.of(context);
+    return ValueListenableBuilder(
+      valueListenable: expanded,
+      builder: (context, expanded, child) => ColoredBox(
+        color: expanded
+            ? colorScheme.primary.withValues(alpha: 0.1)
+            : Colors.transparent,
+        child: child,
+      ),
+      child: Padding(
+        padding: const .all(8),
+        child: Row(
+          spacing: 12,
+          children: [
+            SizedBox(
+              width: 60,
+              height: 76,
+              child: Stack(
+                fit: .expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: .circular(kSaberCardRadius / 2),
+                    child: InvertWidget(
+                      invert: invert,
+                      child: ColoredBox(
+                        color: InnerCanvas.defaultBackgroundColor,
+                        child: ListenableBuilder(
+                          listenable: thumbnail,
+                          builder: (context, _) => thumbnail.doesImageExist
+                              ? Image(
+                                  key: ValueKey(thumbnail.updateCount),
+                                  image: thumbnail.image!,
+                                  alignment: .topCenter,
+                                  fit: .cover,
+                                )
+                              : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                  ),
+                  _PinIndicator(filePath: widget.filePath),
+                  SyncIndicator(filePath: widget.filePath),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: .start,
+                mainAxisSize: .min,
+                spacing: 4,
+                children: [
+                  Text(
+                    widget.filePath.substring(
+                      widget.filePath.lastIndexOf('/') + 1,
+                    ),
+                    maxLines: 1,
+                    overflow: .ellipsis,
+                    style: TextTheme.of(context).titleMedium,
+                  ),
+                  NoteDatesInfo(filePath: widget.filePath, horizontal: true),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -112,127 +192,140 @@ class _PreviewCardState extends State<PreviewCard> {
         onTap: widget.isAnythingSelected ? _toggleCardSelection : null,
         onSecondaryTap: _toggleCardSelection,
         onLongPress: _toggleCardSelection,
-        child: Column(
-          mainAxisSize: stows.homeLayout.value.fillVertical ? .max : .min,
-          children: [
-            Flexible(
-              fit: stows.homeLayout.value.fillVertical ? .tight : .loose,
-              child: Stack(
+        child: stows.homeLayout.value == .rows
+            ? _buildRow(context, invert: invert)
+            : Column(
+                mainAxisSize: stows.homeLayout.value.fillVertical ? .max : .min,
                 children: [
-                  Positioned.fill(
-                    top: kSaberCardRadius,
-                    left: borderWidth,
-                    right: borderWidth,
-                    child: ColoredBox(
-                      color: InnerCanvas.defaultBackgroundColor.withInversion(
-                        invert,
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: thumbnail,
-                    builder: (context, _) => AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 300),
-                      child: ConstrainedBox(
-                        key: ValueKey(thumbnail.updateCount),
-                        constraints: const BoxConstraints(
-                          minWidth: double.infinity,
-                          minHeight: 100,
-                        ),
-                        child: Padding(
-                          padding: EdgeInsets.only(
-                            top: borderWidth,
-                            left: borderWidth,
-                            right: borderWidth,
-                          ),
-                          child: ClipRRect(
-                            borderRadius: .only(
-                              topLeft: .circular(
-                                kSaberCardRadius - borderWidth,
-                              ),
-                              topRight: .circular(
-                                kSaberCardRadius - borderWidth,
-                              ),
-                            ),
-                            child: InvertWidget(
-                              invert: invert,
-                              child: thumbnail.doesImageExist
-                                  ? Image(
-                                      image: thumbnail.image!,
-                                      alignment: .topCenter,
-                                      fit: .cover,
-                                    )
-                                  : const _FallbackThumbnail(),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  Positioned.fill(
-                    left: -1,
-                    top: -1,
-                    right: -1,
-                    bottom: -1,
-                    child: ValueListenableBuilder(
-                      valueListenable: expanded,
-                      builder: (context, expanded, child) => AnimatedOpacity(
-                        opacity: expanded ? 1 : 0,
-                        duration: const Duration(milliseconds: 200),
-                        child: IgnorePointer(
-                          ignoring: !expanded,
-                          child: child!,
-                        ),
-                      ),
-                      child: GestureDetector(
-                        onTap: _toggleCardSelection,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: .topCenter,
-                              end: .bottomCenter,
-                              colors: [
-                                colorScheme.surface.withValues(alpha: 0.2),
-                                colorScheme.surface.withValues(alpha: 0.8),
-                                colorScheme.surface.withValues(alpha: 1),
-                              ],
-                            ),
-                          ),
+                  Flexible(
+                    fit: stows.homeLayout.value.fillVertical ? .tight : .loose,
+                    child: Stack(
+                      children: [
+                        Positioned.fill(
+                          top: kSaberCardRadius,
+                          left: borderWidth,
+                          right: borderWidth,
                           child: ColoredBox(
-                            color: colorScheme.primary.withValues(alpha: 0.05),
+                            color: InnerCanvas.defaultBackgroundColor
+                                .withInversion(invert),
                           ),
                         ),
+                        ListenableBuilder(
+                          listenable: thumbnail,
+                          builder: (context, _) => AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 300),
+                            child: ConstrainedBox(
+                              key: ValueKey(thumbnail.updateCount),
+                              constraints: const BoxConstraints(
+                                minWidth: double.infinity,
+                                minHeight: 100,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.only(
+                                  top: borderWidth,
+                                  left: borderWidth,
+                                  right: borderWidth,
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: .only(
+                                    topLeft: .circular(
+                                      kSaberCardRadius - borderWidth,
+                                    ),
+                                    topRight: .circular(
+                                      kSaberCardRadius - borderWidth,
+                                    ),
+                                  ),
+                                  child: InvertWidget(
+                                    invert: invert,
+                                    child: thumbnail.doesImageExist
+                                        ? Image(
+                                            image: thumbnail.image!,
+                                            alignment: .topCenter,
+                                            fit: .cover,
+                                          )
+                                        : const _FallbackThumbnail(),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          left: -1,
+                          top: -1,
+                          right: -1,
+                          bottom: -1,
+                          child: ValueListenableBuilder(
+                            valueListenable: expanded,
+                            builder: (context, expanded, child) =>
+                                AnimatedOpacity(
+                                  opacity: expanded ? 1 : 0,
+                                  duration: const Duration(milliseconds: 200),
+                                  child: IgnorePointer(
+                                    ignoring: !expanded,
+                                    child: child!,
+                                  ),
+                                ),
+                            child: GestureDetector(
+                              onTap: _toggleCardSelection,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: .topCenter,
+                                    end: .bottomCenter,
+                                    colors: [
+                                      colorScheme.surface.withValues(
+                                        alpha: 0.2,
+                                      ),
+                                      colorScheme.surface.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                      colorScheme.surface.withValues(alpha: 1),
+                                    ],
+                                  ),
+                                ),
+                                child: ColoredBox(
+                                  color: colorScheme.primary.withValues(
+                                    alpha: 0.05,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // When selected (long press or right click): its dates.
+                        Positioned(
+                          left: 8,
+                          right: 8,
+                          bottom: 8,
+                          child: ValueListenableBuilder(
+                            valueListenable: expanded,
+                            builder: (context, expanded, _) => expanded
+                                ? IgnorePointer(
+                                    child: NoteDatesInfo(
+                                      filePath: widget.filePath,
+                                    ),
+                                  )
+                                : const SizedBox.shrink(),
+                          ),
+                        ),
+                        _PinIndicator(filePath: widget.filePath),
+                        SyncIndicator(filePath: widget.filePath),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const .all(8),
+                    child: Text(
+                      widget.filePath.substring(
+                        widget.filePath.lastIndexOf('/') + 1,
                       ),
+                      maxLines: 2,
+                      overflow: .ellipsis,
                     ),
                   ),
-                  // When selected (long press or right click): its dates.
-                  Positioned(
-                    left: 8,
-                    right: 8,
-                    bottom: 8,
-                    child: ValueListenableBuilder(
-                      valueListenable: expanded,
-                      builder: (context, expanded, _) => expanded
-                          ? IgnorePointer(
-                              child: NoteDatesInfo(filePath: widget.filePath),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ),
-                  SyncIndicator(filePath: widget.filePath),
                 ],
               ),
-            ),
-            Padding(
-              padding: const .all(8),
-              child: Text(
-                widget.filePath.substring(widget.filePath.lastIndexOf('/') + 1),
-                maxLines: 2,
-                overflow: .ellipsis,
-              ),
-            ),
-          ],
-        ),
       ),
     );
 
@@ -314,19 +407,85 @@ class _ThumbnailState extends ChangeNotifier {
   };
 }
 
-/// When the note at [filePath] was made and last changed.
+/// Shows that a note is pinned, in a corner of its thumbnail.
+class const _PinIndicator({required final String filePath})
+    extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    return Positioned(
+      top: 4,
+      left: 4,
+      child: IgnorePointer(
+        child: ValueListenableBuilder(
+          valueListenable: stows.pinnedNotes,
+          builder: (context, _, _) => !PinnedNotes.isPinned(filePath)
+              ? const SizedBox.shrink()
+              : DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colorScheme.primaryContainer,
+                    shape: .circle,
+                  ),
+                  child: Padding(
+                    padding: const .all(4),
+                    child: Icon(
+                      Icons.push_pin,
+                      size: 16,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+
+/// When the note at [filePath] was made and last changed, and its size.
 class NoteDatesInfo extends StatefulWidget {
-  const new({super.key, required this.filePath});
+  const new({super.key, required this.filePath, this.horizontal = false});
 
   /// Without the extension.
   final String filePath;
+
+  /// Side by side where there's room, rather than one under another.
+  final bool horizontal;
 
   @override
   State<NoteDatesInfo> createState() => _NoteDatesInfoState();
 }
 
 class _NoteDatesInfoState extends State<NoteDatesInfo> {
-  late final _dates = NoteDates.of(widget.filePath);
+  ({DateTime? created, DateTime? updated, int size})? _dates;
+  StreamSubscription<FileOperation>? _writes;
+  Timer? _reloadTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+    _writes = FileManager.fileWriteStream.stream.listen((event) {
+      if (event.filePath != widget.filePath || event.type != .write) return;
+      // Its pictures and thumbnail are written just after the note.
+      _reloadTimer?.cancel();
+      _reloadTimer = Timer(
+        const Duration(milliseconds: 500),
+        () => unawaited(_load()),
+      );
+    });
+  }
+
+  Future<void> _load() async {
+    final dates = await NoteDates.of(widget.filePath);
+    if (mounted) setState(() => _dates = dates);
+  }
+
+  @override
+  void dispose() {
+    _writes?.cancel();
+    _reloadTimer?.cancel();
+    super.dispose();
+  }
 
   String _format(BuildContext context, DateTime? date) {
     if (date == null) return t.home.noteDates.unknown;
@@ -342,32 +501,31 @@ class _NoteDatesInfoState extends State<NoteDatesInfo> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return FutureBuilder(
-      future: _dates,
-      builder: (context, snapshot) {
-        final dates = snapshot.data;
-        if (dates == null) return const SizedBox.shrink();
-        return DefaultTextStyle(
-          style: theme.textTheme.bodySmall!.copyWith(
-            color: theme.colorScheme.onSurface,
-          ),
-          child: Column(
-            crossAxisAlignment: .start,
-            mainAxisSize: .min,
-            children: [
-              Text(
-                t.home.noteDates.created(date: _format(context, dates.created)),
-              ),
-              Text(
-                t.home.noteDates.updated(date: _format(context, dates.updated)),
-              ),
-              Text(
-                t.home.noteDates.size(size: NoteDates.formatSize(dates.size)),
-              ),
-            ],
-          ),
-        );
-      },
+    final dates = _dates;
+    if (dates == null) {
+      // Keep a row's height while its note is read.
+      return widget.horizontal
+          ? Text('', style: theme.textTheme.bodySmall)
+          : const SizedBox.shrink();
+    }
+    final texts = [
+      Text(t.home.noteDates.created(date: _format(context, dates.created))),
+      Text(t.home.noteDates.updated(date: _format(context, dates.updated))),
+      Text(t.home.noteDates.size(size: NoteDates.formatSize(dates.size))),
+    ];
+    return DefaultTextStyle(
+      style: theme.textTheme.bodySmall!.copyWith(
+        color: widget.horizontal
+            ? theme.colorScheme.onSurfaceVariant
+            : theme.colorScheme.onSurface,
+      ),
+      child: widget.horizontal
+          ? Wrap(spacing: 16, children: texts)
+          : Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              children: texts,
+            ),
     );
   }
 }

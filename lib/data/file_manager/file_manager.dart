@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/home/sort_button.dart';
+import 'package:saber/data/file_manager/pinned_notes.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -569,7 +570,11 @@ class FileManager {
     final List<String> children = [];
     await for (final entity in directory.list(recursive: true)) {
       if (entity is File) {
-        children.add(entity.path.substring(directory.path.length));
+        final child = entity.path.substring(directory.path.length);
+        children.add(
+          // Saber's own paths always use forward slashes.
+          Platform.isWindows ? child.replaceAll(r'\', '/') : child,
+        );
       }
     }
 
@@ -598,7 +603,10 @@ class FileManager {
       // call [deleteFile] on all files that are descendants of the directory
       await for (final entity in directory.list(recursive: true)) {
         if (entity is File) {
-          await deleteFile(entity.path.substring(documentsDirectory.length));
+          final child = entity.path.substring(documentsDirectory.length);
+          await deleteFile(
+            Platform.isWindows ? child.replaceAll(r'\', '/') : child,
+          );
         }
       }
     }
@@ -973,6 +981,8 @@ class FileManager {
   }
 
   static Future _renameReferences(String fromPath, String toPath) async {
+    PinnedNotes.onFileRenamed(fromPath, toPath);
+
     // rename file in recently accessed
     bool replaced = false;
     for (int i = 0; i < stows.recentFiles.value.length; i++) {
@@ -988,6 +998,8 @@ class FileManager {
   }
 
   static Future _removeReferences(String filePath) async {
+    PinnedNotes.onFileRemoved(filePath);
+
     // remove file from recently accessed
     for (int i = 0; i < stows.recentFiles.value.length; i++) {
       if (stows.recentFiles.value[i] != filePath) continue;

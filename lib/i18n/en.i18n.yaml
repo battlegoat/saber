@@ -31,6 +31,7 @@ home:
     page: Page $number
     inName: In the note's name
     moreMatches: $count more
+    includeArchive: Include archived notes
   noPreviewAvailable: No preview available
   noteDates:
     created: Created $date
@@ -62,6 +63,12 @@ home:
     renamedTo: Note will be renamed to $newName
     multipleRenamedTo: "The following notes will be renamed:"
     numberRenamedTo: $n notes will be renamed to avoid conflicts
+  pinNote:
+    pin: Pin to the top of Recent notes
+    unpin: Unpin
+  archiveNote:
+    archive: Move to the Archive folder
+    archived: Moved to the Archive folder
   deleteNote: Delete note
   deleteNoteDialog:
     deleteNotes: Delete $n notes
@@ -92,6 +99,7 @@ home:
     layout: Layout
     masonryGrid: Masonry grid
     simpleGrid: Simple grid
+    rows: Rows
 sentry:
   consent:
     title: Help improve Saber?
@@ -447,6 +455,7 @@ editor:
     cancel: Cancel
     ok: OK
   hud:
+    menu: Zoom and panning locks
     unlockZoom: Unlock zoom
     lockZoom: Lock zoom
     unlockSingleFingerPan: Enable single-finger panning

@@ -2,6 +2,7 @@ import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/file_manager/note_archive.dart';
 import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/pages/editor/editor.dart';
 
@@ -80,16 +81,22 @@ abstract class NoteSearch {
   /// Reads the text of every note (from the cache where it's up to date),
   /// giving the notes read so far after each one, for showing progress.
   /// [onTotal] is told how many notes there are before reading starts.
+  /// Archived notes are left out unless [includeArchive].
   static Stream<List<NoteText>> loadAll({
     void Function(int total)? onTotal,
+    bool includeArchive = false,
   }) async* {
-    final paths = [
+    final allPaths = [
       for (final path in await FileManager.getAllFiles())
         if (!Editor.isReservedPath(path)) path,
     ];
+    _cache.removeWhere((path, _) => !allPaths.contains(path));
+    final paths = [
+      for (final path in allPaths)
+        if (includeArchive || !NoteArchive.contains(path)) path,
+    ];
     onTotal?.call(paths.length);
     if (paths.isEmpty) yield const [];
-    _cache.removeWhere((path, _) => !paths.contains(path));
 
     final notes = <NoteText>[];
     for (final path in paths) {

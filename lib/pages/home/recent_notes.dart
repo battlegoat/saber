@@ -5,20 +5,25 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/home/archive_note_button.dart';
 import 'package:saber/components/home/delete_note_button.dart';
 import 'package:saber/components/home/export_note_button.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/masonry_files.dart';
 import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_note_button.dart';
+import 'package:saber/components/home/pin_note_button.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
 import 'package:saber/components/home/welcome.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
+import 'package:saber/data/file_manager/note_archive.dart';
+import 'package:saber/data/file_manager/pinned_notes.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/search_notes.dart';
 
 class const RecentPage({super.key}) extends StatefulHookWidget {
@@ -69,6 +74,7 @@ class _RecentPageState extends State<RecentPage> {
       fileWriteListener,
     );
     selectedFiles.addListener(_setState);
+    stows.pinnedNotes.addListener(findRecentlyAccessedNotes);
 
     super.initState();
     moveIncorrectlyImportedFiles();
@@ -77,6 +83,7 @@ class _RecentPageState extends State<RecentPage> {
   @override
   void dispose() {
     selectedFiles.removeListener(_setState);
+    stows.pinnedNotes.removeListener(findRecentlyAccessedNotes);
     fileWriteSubscription?.cancel();
     super.dispose();
   }
@@ -97,7 +104,17 @@ class _RecentPageState extends State<RecentPage> {
       if (!location.startsWith(RoutePaths.prefixOfHome)) return;
     }
 
-    final children = await FileManager.getRecentlyAccessed();
+    if (!stows.pinnedNotes.loaded) await stows.pinnedNotes.waitUntilRead();
+    final recent = await FileManager.getRecentlyAccessed();
+    // Pinned notes first, even if they're no longer recent.
+    final children = {
+      for (final path in PinnedNotes.all)
+        if (FileManager.doesFileExist(path + Editor.extension) ||
+            FileManager.doesFileExist(path + Editor.extensionOldJson))
+          path,
+      for (final path in recent)
+        if (!NoteArchive.contains(path)) path,
+    };
     filePaths.clear();
     if (children.isEmpty) {
       failed = true;
@@ -177,6 +194,14 @@ class _RecentPageState extends State<RecentPage> {
               ),
               MoveNoteButton(
                 filesToMove: selectedFiles.value,
+                unselectNotes: () => selectedFiles.value = [],
+              ),
+              PinNoteButton(
+                notes: selectedFiles.value,
+                unselectNotes: () => selectedFiles.value = [],
+              ),
+              ArchiveNoteButton(
+                notes: selectedFiles.value,
                 unselectNotes: () => selectedFiles.value = [],
               ),
               DeleteNoteButton(

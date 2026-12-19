@@ -43,11 +43,27 @@ class _SearchNotesPageState extends State<SearchNotesPage> {
   var _loaded = false;
   List<NoteSearchResult> _results = const [];
 
+  var _includeArchive = false;
+
   @override
   void initState() {
     super.initState();
+    _load();
+  }
+
+  void _setIncludeArchive(bool include) {
+    setState(() {
+      _includeArchive = include;
+      _loaded = false;
+    });
+    _load();
+  }
+
+  void _load() {
+    _loading?.cancel();
     _loading =
         NoteSearch.loadAll(
+          includeArchive: _includeArchive,
           onTotal: (total) {
             if (mounted) setState(() => _total = total);
           },
@@ -113,25 +129,35 @@ class _SearchNotesPageState extends State<SearchNotesPage> {
               },
             ),
         ],
-        bottom: _loaded
-            ? null
-            : PreferredSize(
-                preferredSize: const Size.fromHeight(24),
-                child: Column(
-                  children: [
-                    Text(
-                      t.home.searchNotes.reading(
-                        done: _notes.length,
-                        total: _total,
-                      ),
-                      style: TextTheme.of(context).bodySmall,
-                    ),
-                    LinearProgressIndicator(
-                      value: _total == 0 ? null : _notes.length / _total,
-                    ),
-                  ],
+        bottom: PreferredSize(
+          preferredSize: Size.fromHeight(_loaded ? 48 : 72),
+          child: Column(
+            children: [
+              SizedBox(
+                height: 48,
+                child: CheckboxListTile(
+                  dense: true,
+                  controlAffinity: .leading,
+                  title: Text(t.home.searchNotes.includeArchive),
+                  value: _includeArchive,
+                  onChanged: (value) => _setIncludeArchive(value!),
                 ),
               ),
+              if (!_loaded) ...[
+                Text(
+                  t.home.searchNotes.reading(
+                    done: _notes.length,
+                    total: _total,
+                  ),
+                  style: TextTheme.of(context).bodySmall,
+                ),
+                LinearProgressIndicator(
+                  value: _total == 0 ? null : _notes.length / _total,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
       body: query.isEmpty
           ? const SizedBox.shrink()

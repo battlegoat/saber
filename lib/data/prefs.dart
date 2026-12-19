@@ -404,6 +404,13 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// See PinnedNotes.
+  final pinnedNotes = PlainStow(
+    'pinnedNotes',
+    <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+
   /// File paths that have been deleted locally
   final fileSyncAlreadyDeleted = PlainStow(
     'fileSyncAlreadyDeleted',

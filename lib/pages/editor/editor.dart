@@ -23,6 +23,7 @@ import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/handwriting_pad.dart';
+import 'package:saber/components/canvas/hud/canvas_lock_menu.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/canvas/search_highlight.dart';
@@ -3291,6 +3292,7 @@ class EditorState extends State<Editor> {
                           tooltip: t.editor.search.open,
                           onPressed: openSearch,
                         ),
+                        const CanvasLockMenu(),
                         IconButton(
                           icon: const AdaptiveIcon(
                             icon: Icons.insert_page_break,

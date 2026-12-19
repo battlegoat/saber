@@ -154,11 +154,23 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   /// Whether single-finger panning is locked.
   /// Two-finger panning is always enabled.
-  late bool singleFingerPanLock = stows.lastSingleFingerPanLock.value;
+  bool get singleFingerPanLock => stows.lastSingleFingerPanLock.value;
 
   /// Whether panning is locked to being horizontal or vertical.
   /// Otherwise, panning can be done in any (i.e. diagonal) direction.
-  late bool axisAlignedPanLock = stows.lastAxisAlignedPanLock.value;
+  bool get axisAlignedPanLock => stows.lastAxisAlignedPanLock.value;
+
+  /// The locks are changed from the editor's app bar (see CanvasLockMenu).
+  late final _panLocks = Listenable.merge([
+    stows.lastSingleFingerPanLock,
+    stows.lastAxisAlignedPanLock,
+  ]);
+  void _onPanLockChanged() => setState(() {});
+  void _onZoomLockChanged() => setState(() {
+    zoomLockedValue = stows.lastZoomLock.value
+        ? widget._transformationController.value.approxScale
+        : null;
+  });
 
   void zoomIn() => widget._transformationController.value =
       setZoom(
@@ -301,6 +313,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   void initState() {
     setInitialTransform();
     widget._transformationController.addListener(onTransformChanged);
+    _panLocks.addListener(_onPanLockChanged);
+    stows.lastZoomLock.addListener(_onZoomLockChanged);
     _assignKeybindings();
     super.initState();
   }
@@ -529,24 +543,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         Positioned.fill(
           child: CanvasHud(
             transformationController: widget._transformationController,
-            zoomLock: zoomLockedValue != null,
-            setZoomLock: (bool zoomLock) => setState(() {
-              zoomLockedValue = zoomLock
-                  ? widget._transformationController.value.approxScale
-                  : null;
-              stows.lastZoomLock.value = zoomLock;
-            }),
             resetZoom: zoomLockedValue != null ? null : resetZoom,
-            singleFingerPanLock: singleFingerPanLock,
-            setSingleFingerPanLock: (bool singleFingerPanLock) => setState(() {
-              this.singleFingerPanLock = singleFingerPanLock;
-              stows.lastSingleFingerPanLock.value = singleFingerPanLock;
-            }),
-            axisAlignedPanLock: axisAlignedPanLock,
-            setAxisAlignedPanLock: (bool axisAlignedPanLock) => setState(() {
-              this.axisAlignedPanLock = axisAlignedPanLock;
-              stows.lastAxisAlignedPanLock.value = axisAlignedPanLock;
-            }),
           ),
         ),
       ],
@@ -559,6 +556,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       widget.filePath,
       widget._transformationController.value,
     );
+    _panLocks.removeListener(_onPanLockChanged);
+    stows.lastZoomLock.removeListener(_onZoomLockChanged);
     widget._transformationController.removeListener(onTransformChanged);
     widget._transformationController.dispose();
     _removeKeybindings();
