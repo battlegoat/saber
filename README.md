@@ -16,6 +16,8 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - In Google Drive version, support for "email to notebook" feature (needs worker that saves content to a GDrive folder)
 - Pictures and text boxes can be Cut and then pasted (instead of "duplicate")
 - Pages can be cut from one notebook and pasted into another
+- When starting a text box on phone/tablet, page will scroll to keep text box visible when keyboard pops up
+- 
 
 
 Currently I have only updated the Windows and Android versions.
