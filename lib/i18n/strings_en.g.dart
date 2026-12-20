@@ -94,6 +94,7 @@ class Translations$home$en {
 	String get noPreviewAvailable => 'No preview available';
 
 	late final Translations$home$noteDates$en noteDates = Translations$home$noteDates$en.internal(_root);
+	late final Translations$home$versions$en versions = Translations$home$versions$en.internal(_root);
 
 	/// en: 'Tap the + button to create a new note'
 	String get createNewNote => 'Tap the + button to create a new note';
@@ -532,6 +533,54 @@ class Translations$home$noteDates$en {
 
 	/// en: 'unknown'
 	String get unknown => 'unknown';
+}
+
+// Path: home.versions
+class Translations$home$versions$en {
+	Translations$home$versions$en.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// en: 'Previous versions'
+	String get title => 'Previous versions';
+
+	/// en: 'Latest version'
+	String get latest => 'Latest version';
+
+	/// en: 'Google Drive has no earlier versions of this note. It keeps them for about 30 days, starting again when a note is renamed or moved.'
+	String get none => 'Google Drive has no earlier versions of this note. It keeps them for about 30 days, starting again when a note is renamed or moved.';
+
+	/// en: 'The versions couldn't be loaded. Check your internet connection and try again.'
+	String get failed => 'The versions couldn\'t be loaded. Check your internet connection and try again.';
+
+	/// en: 'Try again'
+	String get retry => 'Try again';
+
+	/// en: 'That version couldn't be opened. Check your internet connection and try again.'
+	String get openFailed => 'That version couldn\'t be opened. Check your internet connection and try again.';
+
+	/// en: 'You're looking at an older version. Your current note isn't changed.'
+	String get readOnly => 'You\'re looking at an older version. Your current note isn\'t changed.';
+
+	/// en: 'Version from $date'
+	String from({required Object date}) => 'Version from ${date}';
+
+	/// en: '(one) {$n picture or PDF couldn't be found} (other) {$n pictures or PDFs couldn't be found}'
+	String missingPictures({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} picture or PDF couldn\'t be found',
+		other: '${n} pictures or PDFs couldn\'t be found',
+	);
+
+	/// en: 'Restore as a copy'
+	String get restore => 'Restore as a copy';
+
+	/// en: 'Restored as "$name"'
+	String restored({required Object name}) => 'Restored as "${name}"';
+
+	/// en: 'The copy couldn't be saved'
+	String get restoreFailed => 'The copy couldn\'t be saved';
 }
 
 // Path: home.newFolder

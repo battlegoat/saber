@@ -41,6 +41,21 @@ home:
       one: $n page
       other: $n pages
     unknown: unknown
+  versions:
+    title: Previous versions
+    latest: Latest version
+    none: Google Drive has no earlier versions of this note. It keeps them for about 30 days, starting again when a note is renamed or moved.
+    failed: The versions couldn't be loaded. Check your internet connection and try again.
+    retry: Try again
+    openFailed: That version couldn't be opened. Check your internet connection and try again.
+    readOnly: You're looking at an older version. Your current note isn't changed.
+    from: Version from $date
+    missingPictures(param=n):
+      one: $n picture or PDF couldn't be found
+      other: $n pictures or PDFs couldn't be found
+    restore: Restore as a copy
+    restored: Restored as "$name"
+    restoreFailed: The copy couldn't be saved
   createNewNote: Tap the + button to create a new note
   backFolder: Go back to the previous folder
   newFolder:

@@ -216,9 +216,20 @@ class FileManager {
   @visibleForTesting
   static var shouldUseRawFilePath = false;
 
+  /// Paths starting with this are previous versions of notes, downloaded to
+  /// [previousVersionsDirectory] to look at. They're never synced or listed.
+  static const previousVersionsPrefix = '/.previous-versions';
+  static String? previousVersionsDirectory;
+
   static File getFile(String filePath) {
     if (shouldUseRawFilePath) {
       return File(filePath);
+    } else if (previousVersionsDirectory != null &&
+        filePath.startsWith('$previousVersionsPrefix/')) {
+      return File(
+        previousVersionsDirectory! +
+            filePath.substring(previousVersionsPrefix.length),
+      );
     } else {
       assert(
         filePath.startsWith('/'),

@@ -4,22 +4,28 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/archive_note_button.dart';
+import 'package:saber/components/home/export_note_button.dart';
 import 'package:saber/components/home/home_layout_button.dart';
+import 'package:saber/components/home/note_versions_button.dart';
 import 'package:saber/components/home/pin_note_button.dart';
 import 'package:saber/components/home/preview_card.dart';
+import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/file_manager/note_archive.dart';
 import 'package:saber/data/file_manager/pinned_notes.dart';
 import 'package:saber/data/flavor_config.dart';
+import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/search/note_search.dart';
+import 'package:saber/data/sync/google_drive_store.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/recent_notes.dart';
 import 'package:saber/pages/home/search_notes.dart';
 
+import 'google_drive_sync_test.dart' show FakeDrive;
 import 'utils/test_mock_channel_handlers.dart';
 
 void main() {
@@ -187,6 +193,27 @@ void main() {
     await tester.tap(find.byType(PinNoteButton));
     await settle(tester);
     expect(shown(tester), ['/Middle', '/New', '/Old']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('all the buttons fit on a narrow phone', (tester) async {
+    SaberSyncInterface.storeOverride = GoogleDriveStore(
+      FakeDrive().api(),
+      encrypted: false,
+    );
+    addTearDown(() => SaberSyncInterface.storeOverride = null);
+    await tester.runAsync(() => saveNote('/Plans'));
+    await pumpRecent(tester);
+    await tester.longPress(find.text('Plans'));
+    await settle(tester);
+
+    final versions = tester.getRect(find.byType(NoteVersionsButton));
+    final first = tester.getRect(find.byType(RenameNoteButton));
+    final last = tester.getRect(find.byType(ExportNoteButton));
+    expect(versions.center.dy, closeTo(first.center.dy, 1));
+    expect(last.center.dy, closeTo(first.center.dy, 1));
+    expect(first.left, greaterThanOrEqualTo(0));
+    expect(last.right, lessThanOrEqualTo(360));
     expect(tester.takeException(), isNull);
   });
 

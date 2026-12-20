@@ -229,7 +229,7 @@ class const SaberSyncInterface()
       return;
     }
 
-    final decryptedData = await _decrypt(
+    final decryptedData = await decrypt(
       encryptedBytes,
       localPath: file.localFile.path,
     );
@@ -257,7 +257,7 @@ class const SaberSyncInterface()
 
   /// [bytes] from the store, decrypted if the store is encrypted.
   /// [localPath] is where they go (its extension decides the format).
-  static Future<Uint8List> _decrypt(
+  static Future<Uint8List> decrypt(
     Uint8List bytes, {
     required String localPath,
   }) async {
@@ -475,7 +475,7 @@ class const SaberSyncInterface()
       final store = SaberSyncInterface.store;
       final remoteBytes = await store?.download(remoteNote.path);
       if (remoteBytes == null || remoteBytes.isEmpty) return;
-      final decrypted = await _decrypt(remoteBytes, localPath: notePath);
+      final decrypted = await decrypt(remoteBytes, localPath: notePath);
       conflict = !listEquals(decrypted, await localNote.readAsBytes());
     }
     if (!conflict) return;
@@ -555,7 +555,7 @@ class const SaberSyncInterface()
       if (bytes == null || bytes.isEmpty) continue;
       await FileManager.writeFile(
         copyPath + local.substring(notePath.length),
-        await _decrypt(bytes, localPath: local),
+        await decrypt(bytes, localPath: local),
         awaitWrite: true,
       );
     }

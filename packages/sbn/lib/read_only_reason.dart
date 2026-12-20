@@ -22,4 +22,7 @@ enum ReadOnlyReason {
   ///
   /// Editing is disabled to prevent overwriting the existing data.
   corrupted,
+
+  /// This is a previous version of a note, opened to look at.
+  previousVersion,
 }

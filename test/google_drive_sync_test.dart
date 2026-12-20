@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:googleapis/drive/v3.dart' as drive;
 import 'package:http/http.dart' as http;
@@ -21,6 +22,25 @@ class FakeDrive {
   final files = <String, Map<String, dynamic>>{};
   var _nextId = 0;
   var listCalls = 0;
+
+  /// The time on Google's servers, for tests of file versions.
+  DateTime? clock;
+
+  /// File id → its versions, oldest first.
+  final revisions = <String, List<Map<String, dynamic>>>{};
+
+  void _keepRevision(Map<String, dynamic> file) {
+    final content = file['content'] as List<int>;
+    final versions = revisions.putIfAbsent(file['id'] as String, () => []);
+    versions.add({
+      'id': 'r${versions.length}',
+      'modifiedTime': (clock ?? DateTime.now()).toUtc().toIso8601String(),
+      'size': '${content.length}',
+      'mimeType': 'application/octet-stream',
+      'md5Checksum': '${md5.convert(content)}',
+      'content': content,
+    });
+  }
 
   late final client = MockClient(_handle);
 
@@ -79,6 +99,24 @@ class FakeDrive {
         headers: json,
       );
     }
+    if (request.method == 'GET' && path.contains('/revisions')) {
+      final segments = request.url.pathSegments;
+      final versions =
+          revisions[segments[segments.indexOf('revisions') - 1]] ?? const [];
+      if (segments.last == 'revisions') {
+        return http.Response(
+          jsonEncode({'revisions': versions.map(_public).toList()}),
+          200,
+          headers: json,
+        );
+      }
+      final version = versions.singleWhere((v) => v['id'] == segments.last);
+      return http.Response.bytes(
+        version['content'] as List<int>,
+        200,
+        headers: {'content-type': 'application/octet-stream'},
+      );
+    }
     if (request.method == 'GET' && path.startsWith('/drive/v3/files/')) {
       final file = files[path.split('/').last];
       if (file == null) return http.Response('', 404);
@@ -124,6 +162,7 @@ class FakeDrive {
         file['modifiedTime'] = (modified ?? DateTime.now().toUtc())
             .toIso8601String();
       }
+      _keepRevision(file);
       return http.Response(jsonEncode(_public(file)), 200, headers: json);
     }
     return http.Response('Not faked: ${request.method} $path', 501);

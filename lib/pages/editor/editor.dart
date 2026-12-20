@@ -27,6 +27,7 @@ import 'package:saber/components/canvas/hud/canvas_lock_menu.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/canvas/search_highlight.dart';
+import 'package:saber/components/editor/previous_version_banner.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
@@ -53,6 +54,7 @@ import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/data/ocr/ocr_service.dart';
 import 'package:saber/data/ocr/page_ocr.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/sync/note_versions.dart';
 import 'package:saber/data/tools/_tool.dart';
 import 'package:saber/data/tools/eraser.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -107,6 +109,7 @@ class Editor extends StatefulWidget {
     this.pdfPath,
     this.initialSearch,
     this.initialSearchPage,
+    this.previousVersion,
   }) : initialPath = path != null
            ? Future.value(path)
            : FileManager.newFilePath('/'),
@@ -122,6 +125,10 @@ class Editor extends StatefulWidget {
   /// first match on or after page [initialSearchPage] (counting from 0).
   final String? initialSearch;
   final int? initialSearchPage;
+
+  /// If given, this is an older version of a note, shown read-only.
+  /// Restoring it as a copy closes the editor with the copy's path.
+  final OpenedNoteVersion? previousVersion;
 
   /// The file extension used by the app.
   /// Files with this extension are
@@ -271,6 +278,10 @@ class EditorState extends State<Editor> {
 
   Future _loadCoreInfo(String filePath) async {
     coreInfo = await EditorCoreInfo.loadFromFilePath(filePath);
+    if (widget.previousVersion != null &&
+        coreInfo.readOnlyReason != .corrupted) {
+      coreInfo.readOnlyReason = .previousVersion;
+    }
     await OcrCache.applyTo(coreInfo);
     if (coreInfo.readOnly) {
       log.info('Loaded file as read-only: ${coreInfo.readOnlyReason}');
@@ -3130,12 +3141,16 @@ class EditorState extends State<Editor> {
       child: SizeChangedLayoutNotifier(child: canvasDetector),
     );
 
-    final readonlyBanner = ReadOnlyBanner(
-      coreInfo.readOnlyReason,
-      action: coreInfo.readOnlyReason == .versionTooNew
-          ? showVersionTooNewDialog
-          : null,
-    );
+    final previousVersion = widget.previousVersion;
+    final Widget readonlyBanner =
+        previousVersion != null && coreInfo.readOnlyReason == .previousVersion
+        ? PreviousVersionBanner(previousVersion)
+        : ReadOnlyBanner(
+            coreInfo.readOnlyReason,
+            action: coreInfo.readOnlyReason == .versionTooNew
+                ? showVersionTooNewDialog
+                : null,
+          );
 
     final Widget toolbar = Collapsible(
       axis: isToolbarVertical ? .horizontal : .vertical,
@@ -3564,6 +3579,7 @@ class EditorState extends State<Editor> {
       canRasterPdf: Editor.canRasterPdf,
       getIsWatchingServer: () => _watchServerTimer?.isActive ?? false,
       setIsWatchingServer: (bool watch) {
+        if (coreInfo.readOnlyReason == .previousVersion) return;
         if (watch) {
           _watchServerTimer ??= Timer.periodic(
             const Duration(seconds: 5),

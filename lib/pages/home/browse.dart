@@ -14,6 +14,7 @@ import 'package:saber/components/home/masonry_files.dart';
 import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/no_files.dart';
+import 'package:saber/components/home/note_versions_button.dart';
 import 'package:saber/components/home/path_components.dart';
 import 'package:saber/components/home/pin_note_button.dart';
 import 'package:saber/components/home/rename_note_button.dart';
@@ -219,33 +220,47 @@ class _BrowsePageState extends State<BrowsePage> {
       persistentFooterButtons: selectedFiles.value.isEmpty
           ? null
           : [
-              Collapsible(
-                axis: .vertical,
-                collapsed: selectedFiles.value.length != 1,
-                child: RenameNoteButton(
-                  existingPath: selectedFiles.value.isEmpty
-                      ? ''
-                      : selectedFiles.value.first,
-                  unselectNotes: () => selectedFiles.value = [],
+              // Shrinks to stay on one line on a narrow phone.
+              FittedBox(
+                fit: .scaleDown,
+                child: Row(
+                  mainAxisSize: .min,
+                  spacing: 8,
+                  children: [
+                    Collapsible(
+                      axis: .vertical,
+                      collapsed: selectedFiles.value.length != 1,
+                      child: RenameNoteButton(
+                        existingPath: selectedFiles.value.isEmpty
+                            ? ''
+                            : selectedFiles.value.first,
+                        unselectNotes: () => selectedFiles.value = [],
+                      ),
+                    ),
+                    MoveNoteButton(
+                      filesToMove: selectedFiles.value,
+                      unselectNotes: () => selectedFiles.value = [],
+                    ),
+                    PinNoteButton(
+                      notes: selectedFiles.value,
+                      unselectNotes: () => selectedFiles.value = [],
+                    ),
+                    ArchiveNoteButton(
+                      notes: selectedFiles.value,
+                      unselectNotes: () => selectedFiles.value = [],
+                    ),
+                    NoteVersionsButton(
+                      notes: selectedFiles.value,
+                      unselectNotes: () => selectedFiles.value = [],
+                    ),
+                    DeleteNoteButton(
+                      filesToDelete: selectedFiles.value,
+                      unselectNotes: () => selectedFiles.value = [],
+                    ),
+                    ExportNoteButton(selectedFiles: selectedFiles.value),
+                  ],
                 ),
               ),
-              MoveNoteButton(
-                filesToMove: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              PinNoteButton(
-                notes: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              ArchiveNoteButton(
-                notes: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              DeleteNoteButton(
-                filesToDelete: selectedFiles.value,
-                unselectNotes: () => selectedFiles.value = [],
-              ),
-              ExportNoteButton(selectedFiles: selectedFiles.value),
             ],
     );
   }

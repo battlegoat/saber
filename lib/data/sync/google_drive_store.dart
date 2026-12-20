@@ -208,6 +208,54 @@ class GoogleDriveStore extends RemoteStore {
     return builder.takeBytes();
   }
 
+  /// The versions Drive has kept of the file at [path], oldest first; the
+  /// last is the current one. Empty if there's no such file.
+  Future<List<DriveRevision>> revisions(String path) async {
+    await _reindexIfStale();
+    final entry = _files[path];
+    if (entry == null) return const [];
+    final revisions = <DriveRevision>[];
+    String? pageToken;
+    do {
+      final page = await api.revisions.list(
+        entry.id,
+        pageSize: 200,
+        pageToken: pageToken,
+        $fields:
+            'nextPageToken, '
+            'revisions(id, modifiedTime, size, mimeType, md5Checksum)',
+      );
+      for (final revision in page.revisions ?? const <drive.Revision>[]) {
+        final time = revision.modifiedTime;
+        if (revision.id == null || time == null) continue;
+        revisions.add(
+          DriveRevision(
+            fileId: entry.id,
+            id: revision.id!,
+            time: time,
+            size: int.tryParse(revision.size ?? '') ?? 0,
+            mimeType: revision.mimeType,
+            md5: revision.md5Checksum,
+          ),
+        );
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken != null);
+    return revisions..sort((a, b) => a.time.compareTo(b.time));
+  }
+
+  /// The contents of the file as it was in [revision].
+  Future<Uint8List> downloadRevision(DriveRevision revision) async {
+    final media = await api.revisions.get(
+      revision.fileId,
+      revision.id,
+      downloadOptions: drive.DownloadOptions.fullMedia,
+    ) as drive.Media;
+    final builder = BytesBuilder(copy: false);
+    await media.stream.forEach(builder.add);
+    return builder.takeBytes();
+  }
+
   /// The app property that marks files emailed to Saber.
   static const inboxKey = 'saberInbox';
 
@@ -222,7 +270,8 @@ class GoogleDriveStore extends RemoteStore {
     String? pageToken;
     do {
       final page = await api.files.list(
-        q: "appProperties has { key='$inboxKey' and value='1' } "
+        q:
+            "appProperties has { key='$inboxKey' and value='1' } "
             'and trashed = false',
         spaces: 'drive',
         pageSize: 100,
@@ -313,14 +362,34 @@ class GoogleDriveStore extends RemoteStore {
   }
 }
 
+/// One version of a file in Drive.
+class DriveRevision {
+  const new({
+    required this.fileId,
+    required this.id,
+    required this.time,
+    required this.size,
+    this.mimeType,
+    this.md5,
+  });
+
+  final String fileId;
+  final String id;
+
+  /// When it was uploaded.
+  final DateTime time;
+
+  /// In bytes; 0 if the file was deleted (see [RemoteFile.size]).
+  final int size;
+
+  /// Worked out by Drive from the contents, unless they're encrypted.
+  final String? mimeType;
+  final String? md5;
+}
+
 /// A file emailed to Saber, waiting in the Drive inbox.
 class InboxFile {
-  const new({
-    required this.id,
-    required this.name,
-    this.title,
-    this.created,
-  });
+  const new({required this.id, required this.name, this.title, this.created});
 
   final String id;
 

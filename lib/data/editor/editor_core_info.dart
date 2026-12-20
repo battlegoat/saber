@@ -464,6 +464,7 @@ class EditorCoreInfo {
       if (alwaysUseIsolate || length > 2 * 1024 * 1024) {
         // > 2 MB, run on a separate isolate
         final documentsDirectory = FileManager.documentsDirectory;
+        final previousVersionsDirectory = FileManager.previousVersionsDirectory;
         coreInfo = await workerManager.execute(
           () async {
             // We need to rerun some "init" methods in the isolate,
@@ -473,6 +474,7 @@ class EditorCoreInfo {
               documentsDirectory: documentsDirectory,
               shouldWatchRootDirectory: false,
             );
+            FileManager.previousVersionsDirectory = previousVersionsDirectory;
             StrokeOptionsExtension.setDefaults();
             return isolate();
           },
