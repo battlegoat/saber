@@ -21,7 +21,7 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - New document view added - row list view
 - Notes can be pinned (sort at top)
 - Notes can be archived (sent to archive folder, not part of search)
-- 
+- Lasso-selection can be OCR'd and converted into a text box automatically
 
 
 Currently I have only updated the Windows and Android versions.
