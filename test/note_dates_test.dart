@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/preview_card.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/file_manager/note_dates.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -36,9 +37,21 @@ void main() {
   final created = DateTime(2026, 3, 4, 9, 30);
   final updated = DateTime(2026, 12, 17, 21, 1);
 
-  Future<void> saveNote(String path, {DateTime? createdAt}) async {
+  EditorPage pageWithText() {
+    final textBox = EditorTextBox(
+      pageIndex: 0,
+      rect: const Rect.fromLTWH(10, 10, 200, 40),
+    )..quill.controller.document.insert(0, 'Hello');
+    return EditorPage(textBoxes: [textBox]);
+  }
+
+  Future<void> saveNote(
+    String path, {
+    DateTime? createdAt,
+    List<EditorPage>? pages,
+  }) async {
     final info = EditorCoreInfo(filePath: path)
-      ..pages.add(EditorPage())
+      ..pages.addAll(pages ?? [EditorPage()])
       ..created = createdAt;
     final (bson, _) = info.saveToBinary(currentPageIndex: 0);
     final file = FileManager.getFile(path + Editor.extension);
@@ -67,6 +80,46 @@ void main() {
         .writeAsBytes(List.filled(700, 1));
     expect(NoteDates.sizeOf('/Plans'), noteBytes + 1500);
     expect((await NoteDates.of('/Plans')).size, noteBytes + 1500);
+  });
+
+  test('counts the pages up to the last one used', () async {
+    await saveNote('/Empty');
+    expect((await NoteDates.of('/Empty')).pages, 1);
+
+    // The blank page in the middle counts, but not the one at the end.
+    final pages = [pageWithText(), EditorPage(), pageWithText(), EditorPage()];
+    await saveNote('/Three', pages: pages);
+    expect((await NoteDates.of('/Three')).pages, 3);
+    expect((await NoteDates.of('/Three')).pages, 3, reason: 'kept');
+  });
+
+  test('counts the pages of older notes', () {
+    expect(
+      EditorCoreInfo.countPages({
+        'z': [
+          [1000.0, 1400.0],
+          [1000.0, 1400.0],
+          [1000.0, 1400.0],
+        ],
+        's': [
+          {'i': 0},
+          {'i': 1},
+        ],
+      }),
+      2,
+    );
+    Map<String, dynamic> page(String text) => {
+      'q': [
+        {'insert': text},
+      ],
+    };
+    expect(
+      EditorCoreInfo.countPages({
+        'z': [page('a\n'), page('b\n'), page('\n')],
+      }),
+      2,
+    );
+    expect(EditorCoreInfo.countPages({}), 1);
   });
 
   test('sizes read like 3.4 MB', () {
@@ -124,7 +177,12 @@ void main() {
     expect(selected, ['/Plans'], reason: 'still selects the note');
     expect(find.textContaining('Created Mar 4, 2026'), findsOneWidget);
     expect(find.textContaining('Updated Dec 17, 2026'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Size \d+ B$')), findsOneWidget);
+    final size = find.textContaining(RegExp(r'^Size \d+ B$'));
+    expect(size, findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('1 page')).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(size).dy),
+    );
 
     // Long pressing again unselects it and hides the dates.
     await tester.longPress(find.byType(PreviewCard));

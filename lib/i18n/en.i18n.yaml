@@ -37,6 +37,9 @@ home:
     created: Created $date
     updated: Updated $date
     size: Size $size
+    pages:
+      one: $n page
+      other: $n pages
     unknown: unknown
   createNewNote: Tap the + button to create a new note
   backFolder: Go back to the previous folder
@@ -400,6 +403,7 @@ editor:
     delete: Delete
     duplicate: Duplicate
     cut: Cut
+    convertToText: Convert handwriting to text
   menu:
     clearPage: Clear page $page/$totalPages
     clearAllPages: Clear all pages
@@ -455,7 +459,9 @@ editor:
     cancel: Cancel
     ok: OK
   hud:
-    menu: Zoom and panning locks
+    menu: Zoom and panning
+    zoomToActual: Zoom to 1.0 (screen width)
+    zoomToPage: Zoom to full page
     unlockZoom: Unlock zoom
     lockZoom: Lock zoom
     unlockSingleFingerPan: Enable single-finger panning

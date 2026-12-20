@@ -14,6 +14,7 @@ import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/ocr/handwriting_reader.dart';
 import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/select.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:sbn/has_size.dart';
@@ -217,13 +218,109 @@ void main() {
     await close(tester, editor);
   });
 
+  group('converting a lasso selection', () {
+    /// Two lines of writing and a picture-like scribble, all selected.
+    Future<(EditorState, List<Stroke>)> setUpSelection(
+      WidgetTester tester,
+    ) async {
+      final (editor, _) = await setUpTextBox(tester);
+      final page = editor.coreInfo.pages.first;
+      page.textBoxes.clear();
+      final strokes = [
+        for (final top in [200.0, 300.0, 500.0])
+          for (var x = 150.0; x <= 250; x += 20)
+            testStroke([Offset(x, top), Offset(x + 5, top + 30)]),
+      ];
+      page.strokes.addAll(strokes);
+      final select = Select.currentSelect;
+      select
+        ..onDragStart(const Offset(50, 50), 0)
+        ..onDragUpdate(const Offset(900, 50))
+        ..onDragUpdate(const Offset(900, 900))
+        ..onDragUpdate(const Offset(50, 900))
+        ..onDragEnd(page.strokes, page.images, page.textBoxes);
+      expect(select.selectResult.strokes, hasLength(strokes.length));
+      // ignore: invalid_use_of_protected_member
+      editor.setState(() => editor.currentTool = select);
+      await pumpFrames(tester);
+      return (editor, strokes);
+    }
+
+    final button = find.byTooltip(t.editor.selectionBar.convertToText);
+
+    testWidgets('puts a text box in its place, and undoes in one go', (
+      tester,
+    ) async {
+      final (editor, strokes) = await setUpSelection(tester);
+      final page = editor.coreInfo.pages.first;
+      // The last line can't be read.
+      answers = ['milk', 'eggs', ''];
+      await tester.tap(button);
+      await pumpFrames(tester);
+
+      final textBox = page.textBoxes.single;
+      expect(textOf(textBox), 'milk\neggs\n');
+      expect(textBox.rect.left, 150);
+      expect(textBox.rect.top, 200);
+      expect(
+        textBox.rect.height,
+        lessThan(3 * editor.coreInfo.lineHeight),
+        reason: 'wide enough for the lines not to wrap',
+      );
+      expect(
+        page.strokes.toSet(),
+        strokes.skip(12).toSet(),
+        reason: 'what could not be read stays',
+      );
+      expect(Select.currentSelect.doneSelecting, isFalse);
+
+      editor.undo();
+      await pumpFrames(tester);
+      expect(page.textBoxes, isEmpty);
+      expect(page.strokes.toSet(), strokes.toSet());
+
+      editor.redo();
+      await pumpFrames(tester);
+      expect(page.textBoxes, [textBox]);
+      expect(textOf(textBox), 'milk\neggs\n');
+      expect(page.strokes, hasLength(6));
+      expect(tester.takeException(), isNull);
+      await close(tester, editor);
+    });
+
+    testWidgets('changes nothing if none of it can be read', (tester) async {
+      final (editor, strokes) = await setUpSelection(tester);
+      final page = editor.coreInfo.pages.first;
+      answers = ['', '', ''];
+      await tester.tap(button);
+      await pumpFrames(tester);
+      expect(page.textBoxes, isEmpty);
+      expect(page.strokes.toSet(), strokes.toSet());
+      expect(find.text(t.editor.handwriting.couldNotRead), findsOneWidget);
+      await close(tester, editor);
+    });
+
+    testWidgets('is off when no handwriting is selected', (tester) async {
+      final (editor, _) = await setUpSelection(tester);
+      // ignore: invalid_use_of_protected_member
+      editor.setState(Select.currentSelect.selectResult.strokes.clear);
+      await pumpFrames(tester);
+      final iconButton = tester.widget<IconButton>(
+        find.ancestor(of: button, matching: find.byType(IconButton)).first,
+      );
+      expect(iconButton.onPressed, isNull);
+      await close(tester, editor);
+    });
+  });
+
   group('HandwritingReader', () {
-    Future<String> read(List<(double left, double right, double top)> lines) =>
-        HandwritingReader.read([
-          for (final (left, right, top) in lines)
-            for (var x = left; x <= right; x += 20)
-              testStroke([Offset(x, top), Offset(x + 5, top + 30)]),
-        ], width: 1000);
+    Future<String> read(
+      List<(double left, double right, double top)> lines,
+    ) async => (await HandwritingReader.read([
+      for (final (left, right, top) in lines)
+        for (var x = left; x <= right; x += 20)
+          testStroke([Offset(x, top), Offset(x + 5, top + 30)]),
+    ], width: 1000)).text;
 
     test('joins a line that ran out of room', () async {
       answers = ['one two', 'three'];

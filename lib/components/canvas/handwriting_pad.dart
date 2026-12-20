@@ -100,7 +100,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
     });
     var text = '';
     try {
-      text = await HandwritingReader.read([
+      final result = await HandwritingReader.read([
         for (final points in _ink.strokes)
           Stroke(
             color: Stroke.defaultColor,
@@ -111,6 +111,7 @@ class _HandwritingPadState extends State<HandwritingPad> {
             toolId: .fountainPen,
           )..addPoints(points),
       ], width: size.width);
+      text = result.text;
     } catch (e, st) {
       log.warning('Reading handwriting failed: $e', e, st);
     }

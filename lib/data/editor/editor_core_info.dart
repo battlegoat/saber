@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:archive/archive_io.dart';
 import 'package:bson/bson.dart';
@@ -78,6 +79,10 @@ class EditorCoreInfo {
   /// When the note was made; null for notes saved before this was kept
   /// (the editor fills it in the next time it saves them).
   DateTime? created;
+
+  /// How many pages the note's file had when it was read, even if only the
+  /// first was loaded. See [countPages].
+  int? pageCountInFile;
 
   static final placeholder =
       EditorCoreInfo._(
@@ -214,8 +219,52 @@ class EditorCoreInfo {
             : null,
         onlyFirstPage: onlyFirstPage,
       )
+      ..pageCountInFile = countPages(json)
       .._sortStrokes();
   }
+
+  /// The number of pages in a note's [json], without loading them.
+  ///
+  /// Doesn't count the blank pages at the end, as the editor always keeps
+  /// one there to write on. An empty note has one page.
+  static int countPages(Map<String, dynamic> json) {
+    bool hasItems(Object? list) => list is List && list.isNotEmpty;
+    // Before version 8, strokes and images were outside their pages.
+    var count = max(
+      _countPagesOfItems(json['s'] as List?),
+      _countPagesOfItems(json['i'] as List?),
+    );
+    final pages = json['z'] as List? ?? const [];
+    for (var i = pages.length - 1; i >= count; --i) {
+      final page = pages[i];
+      if (page is! Map) continue;
+      if (hasItems(page['s']) ||
+          hasItems(page['i']) ||
+          hasItems(page['tb']) ||
+          page['b'] != null ||
+          _hasLegacyText(page['q'])) {
+        count = i + 1;
+      }
+    }
+    return max(count, 1);
+  }
+
+  static int _countPagesOfItems(List<dynamic>? items) {
+    var count = 0;
+    for (final item in items ?? const []) {
+      final pageIndex = item is Map ? item['i'] : null;
+      count = max(count, (pageIndex is int ? pageIndex : 0) + 1);
+    }
+    return count;
+  }
+
+  /// Whether a page's text from before text boxes is more than blank lines.
+  static bool _hasLegacyText(Object? quill) =>
+      quill is List &&
+      quill.any((op) {
+        final insert = op is Map ? op['insert'] : null;
+        return insert is String ? insert.trim().isNotEmpty : insert != null;
+      });
 
   /// Old json format is just a list of strokes
   new fromOldJson(
@@ -235,6 +284,7 @@ class EditorCoreInfo {
       inlineAssets: null,
       onlyFirstPage: onlyFirstPage,
     );
+    pageCountInFile = max(_countPagesOfItems(json), 1);
     _sortStrokes();
   }
 

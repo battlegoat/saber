@@ -5,7 +5,8 @@ import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/pages/editor/editor.dart';
 
-/// When a note was made and last changed, and how big it is.
+/// When a note was made and last changed, how big it is, and how many
+/// pages it has.
 abstract class NoteDates {
   /// When the file at [filePath] (with its extension) was made, as near as
   /// this device can tell: Windows knows; elsewhere it's the earliest
@@ -50,23 +51,26 @@ abstract class NoteDates {
     return '${size.toStringAsFixed(size < 10 ? 1 : 0)} ${units[unit]}';
   }
 
-  /// For each note read: when it had last been changed, and when it was
-  /// made. Kept because reading a big note is slow.
-  static final _created = <String, (DateTime, DateTime?)>{};
+  /// For each note read: when it had last been changed, when it was made
+  /// and its number of pages. Kept because reading a big note is slow.
+  static final _read = <String, (DateTime, DateTime?, int?)>{};
 
   /// When the note at [notePath] (without extension) was made and last
-  /// changed, and its [sizeOf]. A date is null if it isn't known.
-  static Future<({DateTime? created, DateTime? updated, int size})> of(
-    String notePath,
-  ) async {
+  /// changed, its [sizeOf] and its number of pages. A date or the pages are
+  /// null if not known.
+  static Future<({DateTime? created, DateTime? updated, int size, int? pages})>
+  of(String notePath) async {
     final filePath = notePath + Editor.extension;
     if (!FileManager.doesFileExist(filePath)) {
-      return (created: null, updated: null, size: 0);
+      return (created: null, updated: null, size: 0, pages: null);
     }
     final modified = FileManager.lastModified(filePath);
     DateTime? created;
-    if (_created[notePath] case (final at, final date) when at == modified) {
+    int? pages;
+    if (_read[notePath] case (final at, final date, final count)
+        when at == modified) {
       created = date;
+      pages = count;
     } else {
       try {
         final info = await EditorCoreInfo.loadFromFilePath(
@@ -74,14 +78,16 @@ abstract class NoteDates {
           onlyFirstPage: true,
         );
         created = info.created;
+        pages = info.pageCountInFile;
         info.dispose();
-        _created[notePath] = (modified, created);
+        _read[notePath] = (modified, created, pages);
       } catch (_) {}
     }
     return (
       created: created ?? fileCreated(filePath),
       updated: FileManager.lastModified(filePath),
       size: sizeOf(notePath),
+      pages: pages,
     );
   }
 }

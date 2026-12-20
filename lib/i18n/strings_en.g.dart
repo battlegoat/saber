@@ -524,6 +524,12 @@ class Translations$home$noteDates$en {
 	/// en: 'Size $size'
 	String size({required Object size}) => 'Size ${size}';
 
+	/// en: '(one) {$n page} (other) {$n pages}'
+	String pages({required num n}) => (_root.$meta.cardinalResolver ?? PluralResolvers.cardinal('en'))(n,
+		one: '${n} page',
+		other: '${n} pages',
+	);
+
 	/// en: 'unknown'
 	String get unknown => 'unknown';
 }
@@ -1544,6 +1550,9 @@ class Translations$editor$selectionBar$en {
 
 	/// en: 'Cut'
 	String get cut => 'Cut';
+
+	/// en: 'Convert handwriting to text'
+	String get convertToText => 'Convert handwriting to text';
 }
 
 // Path: editor.menu
@@ -1713,8 +1722,14 @@ class Translations$editor$hud$en {
 
 	// Translations
 
-	/// en: 'Zoom and panning locks'
-	String get menu => 'Zoom and panning locks';
+	/// en: 'Zoom and panning'
+	String get menu => 'Zoom and panning';
+
+	/// en: 'Zoom to 1.0 (screen width)'
+	String get zoomToActual => 'Zoom to 1.0 (screen width)';
+
+	/// en: 'Zoom to full page'
+	String get zoomToPage => 'Zoom to full page';
 
 	/// en: 'Unlock zoom'
 	String get unlockZoom => 'Unlock zoom';

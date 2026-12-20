@@ -182,6 +182,7 @@ void main() {
               duplicateSelection: () {},
               cutSelection: () => cuts++,
               deleteSelection: () {},
+              convertSelectionToText: null,
             ),
           ),
         ),

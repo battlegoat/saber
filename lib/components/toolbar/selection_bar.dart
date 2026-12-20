@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -8,11 +9,15 @@ class SelectionBar extends StatelessWidget {
   final VoidCallback cutSelection;
   final VoidCallback deleteSelection;
 
+  /// Null if there's no handwriting in the selection.
+  final VoidCallback? convertSelectionToText;
+
   const new({
     super.key,
     required this.duplicateSelection,
     required this.cutSelection,
     required this.deleteSelection,
+    required this.convertSelectionToText,
   });
 
   @override
@@ -58,6 +63,16 @@ class SelectionBar extends StatelessWidget {
             icon: Icons.delete,
             cupertinoIcon: CupertinoIcons.delete,
           ),
+        ),
+        IconButton(
+          onPressed: convertSelectionToText,
+          style: TextButton.styleFrom(
+            foregroundColor: ColorScheme.of(context).secondary,
+            backgroundColor: Colors.transparent,
+            shape: const CircleBorder(),
+          ),
+          tooltip: t.editor.selectionBar.convertToText,
+          icon: const Icon(Symbols.convert_to_text),
         ),
       ],
     );

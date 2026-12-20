@@ -441,14 +441,15 @@ class const _PinIndicator({required final String filePath})
   }
 }
 
-/// When the note at [filePath] was made and last changed, and its size.
+/// When the note at [filePath] was made and last changed, its size and its
+/// number of pages.
 class NoteDatesInfo extends StatefulWidget {
   const new({super.key, required this.filePath, this.horizontal = false});
 
   /// Without the extension.
   final String filePath;
 
-  /// Side by side where there's room, rather than one under another.
+  /// On two lines (the dates, then the rest), rather than one under another.
   final bool horizontal;
 
   @override
@@ -456,7 +457,7 @@ class NoteDatesInfo extends StatefulWidget {
 }
 
 class _NoteDatesInfoState extends State<NoteDatesInfo> {
-  ({DateTime? created, DateTime? updated, int size})? _dates;
+  ({DateTime? created, DateTime? updated, int size, int? pages})? _dates;
   StreamSubscription<FileOperation>? _writes;
   Timer? _reloadTimer;
 
@@ -505,13 +506,16 @@ class _NoteDatesInfoState extends State<NoteDatesInfo> {
     if (dates == null) {
       // Keep a row's height while its note is read.
       return widget.horizontal
-          ? Text('', style: theme.textTheme.bodySmall)
+          ? Text('\n', style: theme.textTheme.bodySmall)
           : const SizedBox.shrink();
     }
-    final texts = [
+    final dateTexts = [
       Text(t.home.noteDates.created(date: _format(context, dates.created))),
       Text(t.home.noteDates.updated(date: _format(context, dates.updated))),
+    ];
+    final sizeTexts = [
       Text(t.home.noteDates.size(size: NoteDates.formatSize(dates.size))),
+      if (dates.pages case final pages?) Text(t.home.noteDates.pages(n: pages)),
     ];
     return DefaultTextStyle(
       style: theme.textTheme.bodySmall!.copyWith(
@@ -520,11 +524,23 @@ class _NoteDatesInfoState extends State<NoteDatesInfo> {
             : theme.colorScheme.onSurface,
       ),
       child: widget.horizontal
-          ? Wrap(spacing: 16, children: texts)
+          ? Column(
+              crossAxisAlignment: .start,
+              mainAxisSize: .min,
+              children: [
+                for (final line in [dateTexts, sizeTexts])
+                  // Shrunk to stay on one line on a narrow screen.
+                  FittedBox(
+                    fit: .scaleDown,
+                    alignment: .centerLeft,
+                    child: Row(mainAxisSize: .min, spacing: 16, children: line),
+                  ),
+              ],
+            )
           : Column(
               crossAxisAlignment: .start,
               mainAxisSize: .min,
-              children: texts,
+              children: [...dateTexts, ...sizeTexts],
             ),
     );
   }

@@ -40,6 +40,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.isDrawGesture,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
+    this.onPanEnd,
     this.onDrawEnd,
     this.onDrawStart,
     this.onDrawUpdate,
@@ -87,6 +88,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.isDrawGesture,
     this.interactionEndFrictionCoefficient = kDrag,
     this.onInteractionEnd,
+    this.onPanEnd,
     this.onDrawEnd,
     this.onDrawStart,
     this.onDrawUpdate,
@@ -339,6 +341,10 @@ class InteractiveCanvasViewer extends StatefulWidget {
 
   /// Called when any gesture ends.
   final GestureScaleEndCallback? onInteractionEnd;
+
+  /// Called at the end of a one-finger pan with where it started and ended.
+  /// If it returns true, the canvas doesn't glide on afterwards.
+  final bool Function(Offset start, Offset end)? onPanEnd;
 
   /// A [TransformationController] for the transformation performed on the
   /// child.
@@ -720,6 +726,11 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
 
   bool isCurrentGestureADrawGesture = false;
 
+  /// Where the current gesture started and is now, in the viewport. Null if
+  /// it has more than one finger, or is what's left of a gesture that did.
+  (Offset start, Offset end)? _oneFingerPan;
+  bool _hasFingersLeft = false;
+
   // Handle the start of a gesture. All of pan, scale, and rotate are handled
   // with GestureDetector's scale gesture.
   void _onScaleStart(ScaleStartDetails details) {
@@ -741,6 +752,9 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     _scaleStart = _transformer.value.getMaxScaleOnAxis();
     _referenceFocalPoint = _transformer.toScene(details.localFocalPoint);
     _rotationStart = _currentRotation;
+    _oneFingerPan = details.pointerCount == 1 && !_hasFingersLeft
+        ? (details.localFocalPoint, details.localFocalPoint)
+        : null;
 
     if (widget.isDrawGesture?.call(details) ?? false) {
       isCurrentGestureADrawGesture = true;
@@ -753,6 +767,11 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   void _onScaleUpdate(ScaleUpdateDetails details) {
     final double scale = _transformer.value.getMaxScaleOnAxis();
     _scaleAnimationFocalPoint = details.localFocalPoint;
+    if (_oneFingerPan case (final start, _)) {
+      _oneFingerPan = details.pointerCount == 1
+          ? (start, details.localFocalPoint)
+          : null;
+    }
     final Offset focalPointScene = _transformer.toScene(
       details.localFocalPoint,
     );
@@ -846,6 +865,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
   // are handled with GestureDetector's scale gesture.
   void _onScaleEnd(ScaleEndDetails details) {
     widget.onInteractionEnd?.call(details);
+    _hasFingersLeft = details.pointerCount > 0;
 
     if (isCurrentGestureADrawGesture) {
       isCurrentGestureADrawGesture = false;
@@ -864,6 +884,15 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
     if (!_gestureIsSupported(_gestureType)) {
       _currentAxis = null;
       return;
+    }
+
+    if (_gestureType == _GestureType.pan && !_hasFingersLeft) {
+      if (_oneFingerPan case (final start, final end)) {
+        if (widget.onPanEnd?.call(start, end) ?? false) {
+          _currentAxis = null;
+          return;
+        }
+      }
     }
 
     switch (_gestureType) {

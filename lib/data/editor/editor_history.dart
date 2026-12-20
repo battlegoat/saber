@@ -174,6 +174,16 @@ class const HistoricDelete({
       .new(strokes: strokes, images: images, textBoxes: textBoxes);
 }
 
+/// Some items were replaced by others, e.g. handwriting by a text box.
+class const HistoricReplace({
+  required final HistoricDelete removed,
+  required final HistoricAdd added,
+}) extends Historic {
+  @override
+  HistoricReplace reverse() =>
+      .new(removed: added.reverse(), added: removed.reverse());
+}
+
 /// A stroke, image or text box was moved (or an image or text box resized).
 ///
 /// If [pageIndex] does not equal [prevPageIndex],

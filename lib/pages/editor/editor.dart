@@ -64,6 +64,7 @@ import 'package:saber/data/tools/shape_pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
+import 'package:sbn/quill_styles.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
 enum _PhotoSource { camera, files }
@@ -461,6 +462,10 @@ class EditorState extends State<Editor> {
         for (final textBox in historic.textBoxes) {
           _restoreTextBox(textBox);
         }
+
+      case (final HistoricReplace historic):
+        undo(historic.added);
+        undo(historic.removed);
 
       case (final HistoricPageDelete historic):
         // make sure we already have a (blank/otherwise) page at this index
@@ -1047,6 +1052,20 @@ class EditorState extends State<Editor> {
     _lastSeenPointerCountTimer = Timer(const Duration(milliseconds: 10), () {
       lastSeenPointerCount = 0;
     });
+  }
+
+  /// In select mode, when fingers pan instead of drawing: a swipe from the
+  /// right goes forward a page, and one from the left goes back.
+  bool onPageSwipe({required bool fromLeft}) {
+    if (currentTool is! Select ||
+        stows.editorFingerDrawing.value ||
+        currentPointerKind != PointerDeviceKind.touch) {
+      return false;
+    }
+    final pageIndex = pageMostInView + (fromLeft ? -1 : 1);
+    if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return false;
+    _canvasGestureDetectorKey.currentState?.showPage(pageIndex);
+    return true;
   }
 
   void updatePointerData(PointerDeviceKind kind, double? pressure) {
@@ -2726,6 +2745,113 @@ class EditorState extends State<Editor> {
     _removeItems(items);
   }
 
+  /// The strokes in the lasso selection that could be handwriting.
+  List<Stroke> _selectedHandwriting() {
+    final select = currentTool;
+    if (select is! Select || !select.doneSelecting) return const [];
+    return select.selectResult.strokes.where(PageOcr.isTextStroke).toList();
+  }
+
+  var _convertingToText = false;
+
+  /// Replaces the handwriting in the lasso selection with a text box in
+  /// the same place. Anything that can't be read is left as it is.
+  Future<void> convertSelectionToText() async {
+    final strokes = _selectedHandwriting();
+    if (coreInfo.readOnly || _convertingToText || strokes.isEmpty) return;
+    final page = coreInfo.pages[Select.currentSelect.selectResult.pageIndex];
+
+    void showMessage(String message) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    _convertingToText = true;
+    final ({String text, List<Stroke> strokes}) read;
+    try {
+      // This also starts downloading the recogniser if it's missing.
+      if (!(await NativeOcr.availability()).ink) {
+        showMessage(
+          Platform.isAndroid
+              ? t.editor.handwriting.downloading
+              : t.editor.handwriting.notInstalled,
+        );
+        return;
+      }
+      read = await HandwritingReader.read(strokes, width: page.size.width);
+    } catch (e, st) {
+      log.warning('Converting handwriting failed: $e', e, st);
+      showMessage(t.editor.handwriting.couldNotRead);
+      return;
+    } finally {
+      _convertingToText = false;
+    }
+    if (!mounted) return;
+    if (read.text.isEmpty) {
+      showMessage(t.editor.handwriting.couldNotRead);
+      return;
+    }
+    // The page or its strokes may have been deleted in the meantime.
+    final pageIndex = coreInfo.pages.indexOf(page);
+    if (pageIndex < 0 || !read.strokes.every(page.strokes.contains)) return;
+
+    final textBox = EditorTextBox(
+      pageIndex: pageIndex,
+      rect: _rectForConvertedText(
+        read.text,
+        PageOcr.boundsOfStrokes(read.strokes),
+        page.size,
+      ),
+    )..quill.controller.document.insert(0, read.text);
+    listenToTextBox(textBox);
+    setState(() {
+      read.strokes.forEach(page.strokes.remove);
+      page.textBoxes.add(textBox);
+      Select.currentSelect.unselect();
+      history.recordChange(
+        HistoricReplace(
+          removed: HistoricDelete(strokes: read.strokes, images: const []),
+          added: HistoricAdd(
+            strokes: const [],
+            images: const [],
+            textBoxes: [textBox],
+          ),
+        ),
+      );
+    });
+    autosaveAfterDelay();
+  }
+
+  /// Where the handwriting was, but wide enough for each line of [text],
+  /// as far as the page allows.
+  Rect _rectForConvertedText(String text, Rect handwriting, Size pageSize) {
+    final styles = SaberQuillStyles.get(
+      invert: false,
+      secondary: ColorScheme.of(context).secondary,
+      lineHeight: coreInfo.lineHeight,
+    );
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: styles.paragraph!.style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    // Room for the box's border and padding, and the cursor.
+    final textWidth = painter.width + 20;
+    painter.dispose();
+    final width = max(
+      handwriting.width,
+      textWidth,
+    ).clamp(EditorTextBox.minWidth, pageSize.width).toDouble();
+    return Rect.fromLTWH(
+      handwriting.left.clamp(0, pageSize.width - width).toDouble(),
+      handwriting.top
+          .clamp(0, pageSize.height - EditorTextBox.minHeight)
+          .toDouble(),
+      width,
+      EditorTextBox.minHeight,
+    );
+  }
+
   /// Ctrl+X: cuts the selected picture, text box or lasso selection,
   /// to paste with Ctrl+V, e.g. on another page.
   Future<void> cut() async {
@@ -2977,6 +3103,7 @@ class EditorState extends State<Editor> {
       initialPageIndex: coreInfo.initialPageIndex,
       pageBuilder: pageBuilder,
       isTextEditing: () => currentTool == Tool.textEditing,
+      onPageSwipe: onPageSwipe,
       placeholderPageBuilder: (BuildContext context, int pageIndex) {
         return Canvas(
           path: coreInfo.filePath,
@@ -3040,6 +3167,10 @@ class EditorState extends State<Editor> {
             if (mounted) setState(() {});
           },
           currentTool: currentTool,
+          convertSelectionToText:
+              HandwritingPad.isSupported && _selectedHandwriting().isNotEmpty
+              ? convertSelectionToText
+              : null,
           duplicateSelection: () {
             final select = currentTool as Select;
             if (!select.doneSelecting) return;
@@ -3292,7 +3423,14 @@ class EditorState extends State<Editor> {
                           tooltip: t.editor.search.open,
                           onPressed: openSearch,
                         ),
-                        const CanvasLockMenu(),
+                        CanvasLockMenu(
+                          zoomToActual: () => _canvasGestureDetectorKey
+                              .currentState
+                              ?.zoomToActual(),
+                          zoomToPage: () => _canvasGestureDetectorKey
+                              .currentState
+                              ?.zoomToPage(pageMostInView),
+                        ),
                         IconButton(
                           icon: const AdaptiveIcon(
                             icon: Icons.insert_page_break,

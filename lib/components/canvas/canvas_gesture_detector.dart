@@ -36,6 +36,7 @@ class CanvasGestureDetector extends StatefulWidget {
     required this.pageBuilder,
     required this.placeholderPageBuilder,
     required this.isTextEditing,
+    this.onPageSwipe,
     TransformationController? transformationController,
   }) : _transformationController =
            transformationController ?? TransformationController();
@@ -66,6 +67,10 @@ class CanvasGestureDetector extends StatefulWidget {
   placeholderPageBuilder;
 
   final bool Function() isTextEditing;
+
+  /// Called after a finger was swiped from the left or right side of the
+  /// screen towards its middle. Returns whether that turned the page.
+  final bool Function({required bool fromLeft})? onPageSwipe;
 
   late final TransformationController _transformationController;
 
@@ -360,6 +365,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
   Timer? _snapZoomTimer;
 
+  /// The zoom level last set by [zoomToPage], which isn't snapped to 1.0x.
+  double? _pageFitScale;
+
   /// Corrects the transform if it's out of bounds.
   /// If the scale is less than 1, centers the pages horizontally.
   /// Otherwise, prevents the user from scrolling past the edges.
@@ -374,7 +382,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     _snapZoomTimer?.cancel();
     final diffFrom1 = (scale - 1).abs();
     // allow 0.001 leeway for floating point error
-    if (diffFrom1 < 0.05 && diffFrom1 > 0.001)
+    if (diffFrom1 < 0.05 &&
+        diffFrom1 > 0.001 &&
+        (scale - (_pageFitScale ?? 1)).abs() > 0.001)
       _snapZoomTimer = Timer(const Duration(milliseconds: 200), resetZoom);
 
     if (scale < 1) {
@@ -418,6 +428,98 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           containerBounds: containerBounds,
         ) ??
         transformation;
+  }
+
+  /// Zooms to 1.0x. If zooming is locked, it's then locked to 1.0x.
+  void zoomToActual() {
+    _pageFitScale = null;
+    resetZoom();
+    if (zoomLockedValue != null) setState(() => zoomLockedValue = 1);
+  }
+
+  /// Zooms and scrolls so that the page at [pageIndex] fills the height of
+  /// the screen, or its width if the page would otherwise be cut off.
+  /// If zooming is locked, it's then locked to this zoom level.
+  void zoomToPage(int pageIndex) {
+    if (pageIndex < 0 || pageIndex >= widget.pages.length) return;
+    final screen = containerBounds.biggest;
+    if (!screen.isFinite || screen.isEmpty) return;
+
+    // At 1.0x, pages are shrunk to the screen's width if they're wider.
+    final pageSize = widget.pages[pageIndex].size;
+    final pageWidth = min(pageSize.width, screen.width);
+    final pageHeight = pageSize.height * (pageWidth / pageSize.width);
+    final scale = min(screen.height / pageHeight, screen.width / pageWidth)
+        .clamp(CanvasGestureDetector.kMinScale, CanvasGestureDetector.kMaxScale)
+        .toDouble();
+
+    final topOfPage =
+        CanvasGestureDetector.getTopOfPage(
+          pageIndex: pageIndex,
+          pages: widget.pages,
+          screenWidth: screen.width,
+        ) +
+        Editor.gapBetweenPages * 2;
+    final y = (screen.height - pageHeight * scale) / 2 - topOfPage * scale;
+
+    _pageFitScale = scale;
+    widget._transformationController.value = Matrix4.translationValues(
+      screen.width * (1 - scale) / 2,
+      min(y, 0),
+      0,
+    )..scaleByDouble(scale, scale, scale, 1);
+    if (zoomLockedValue != null) setState(() => zoomLockedValue = scale);
+  }
+
+  /// Scrolls to the page at [pageIndex]. After [zoomToPage], it's also shown
+  /// in full. Otherwise its top goes to the top of the screen, at the same
+  /// zoom level.
+  void showPage(int pageIndex) {
+    if (pageIndex < 0 || pageIndex >= widget.pages.length) return;
+    final transformation = widget._transformationController.value;
+    final scale = transformation.approxScale;
+    if (_pageFitScale case final fit? when (scale - fit).abs() < 0.001) {
+      return zoomToPage(pageIndex);
+    }
+    final topOfPage =
+        CanvasGestureDetector.getTopOfPage(
+          pageIndex: pageIndex,
+          pages: widget.pages,
+          screenWidth: containerBounds.maxWidth,
+        ) +
+        Editor.gapBetweenPages * 2;
+    widget._transformationController.value = Matrix4.translationValues(
+      transformation.getTranslation().x,
+      -topOfPage * scale,
+      0,
+    )..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  /// Detects a swipe from a side of the screen towards its middle.
+  bool _onPanEnd(Offset start, Offset end) {
+    final onPageSwipe = widget.onPageSwipe;
+    if (onPageSwipe == null) return false;
+
+    final screenWidth = containerBounds.maxWidth;
+    final moved = end - start;
+    // Long enough, and much more sideways than up or down.
+    if (moved.dx.abs() < max(50, screenWidth * 0.12)) return false;
+    if (moved.dx.abs() < moved.dy.abs() * 2) return false;
+
+    final fromLeft = moved.dx > 0;
+    final startedAtSide = fromLeft
+        ? start.dx < screenWidth / 3
+        : start.dx > screenWidth * 2 / 3;
+    if (!startedAtSide) return false;
+
+    // When zoomed in, moving sideways is how to see the rest of the page.
+    final scale = widget._transformationController.value.approxScale;
+    final isZoomedIn = widget.pages.any(
+      (page) => min(page.size.width, screenWidth) * scale > screenWidth + 1,
+    );
+    if (isZoomedIn) return false;
+
+    return onPageSwipe(fromLeft: fromLeft);
   }
 
   void _listenerPointerEvent(PointerEvent event) {
@@ -522,6 +624,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
 
                   isDrawGesture: widget.isDrawGesture,
                   onInteractionEnd: widget.onInteractionEnd,
+                  onPanEnd: _onPanEnd,
                   onDrawStart: widget.onDrawStart,
                   onDrawUpdate: widget.onDrawUpdate,
                   onDrawEnd: widget.onDrawEnd,

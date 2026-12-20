@@ -16,12 +16,16 @@ abstract final class HandwritingReader {
   /// Writing that reached the right side and went on below is joined with a
   /// space, since the text box wraps its own lines. Other line breaks are
   /// kept, e.g. for a list.
-  static Future<String> read(
+  ///
+  /// Also gives the strokes that were read: not those of a line the
+  /// recogniser made nothing of, e.g. a drawing.
+  static Future<({String text, List<Stroke> strokes})> read(
     List<Stroke> strokes, {
     required double width,
   }) async {
     final order = {for (final (i, stroke) in strokes.indexed) stroke: i};
     final text = StringBuffer();
+    final strokesRead = <Stroke>[];
     Rect? previous;
     for (final line in PageOcr.groupIntoLines(strokes)) {
       // The recogniser expects strokes in the order they were written.
@@ -38,9 +42,10 @@ abstract final class HandwritingReader {
         text.write(sameLine || wrapped ? ' ' : '\n');
       }
       text.write(read);
+      strokesRead.addAll(line);
       previous = bounds;
     }
-    return text.toString();
+    return (text: text.toString(), strokes: strokesRead);
   }
 
   /// [text] with the spaces it needs to go into [existing] at

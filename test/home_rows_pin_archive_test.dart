@@ -107,15 +107,27 @@ void main() {
     await tester.runAsync(() => saveNote('/Plans'));
     await pumpRecent(tester);
     final card = tester.getRect(find.byType(PreviewCard));
-    // The test font is wide, so the dates and size take three lines.
-    expect(card.height, lessThan(140));
+    expect(card.height, lessThan(110));
     expect(card.width, greaterThan(300));
     final name = tester.getRect(find.text('Plans'));
     expect(name.left, greaterThan(card.left + 60));
     final created = find.textContaining('Created Mar 4, 2026');
     expect(tester.getTopLeft(created).dy, greaterThanOrEqualTo(name.bottom));
-    expect(find.textContaining('Updated Dec 17, 2026'), findsOneWidget);
-    expect(find.textContaining(RegExp(r'^Size \d+ B$')), findsOneWidget);
+    // The dates are on one line, and the size and pages on the next.
+    final updated = find.textContaining('Updated Dec 17, 2026');
+    final size = find.textContaining(RegExp(r'^Size \d+ B$'));
+    final pages = find.text('1 page');
+    expect(tester.getCenter(updated).dy, tester.getCenter(created).dy);
+    expect(tester.getRect(updated).right, lessThan(card.right));
+    expect(
+      tester.getTopLeft(size).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(created).dy),
+    );
+    expect(tester.getCenter(pages).dy, tester.getCenter(size).dy);
+    expect(
+      tester.getTopLeft(pages).dx,
+      greaterThan(tester.getTopRight(size).dx),
+    );
     expect(tester.takeException(), isNull);
   });
 
