@@ -24,6 +24,7 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - Lasso-selection can be OCR'd and converted into a text box automatically
 - Zoom/pan menu moved to top bar, full width and full page modes added
 - Gesture drags for next page/previous page added
+- Support for version history on Google Drive
 - 
 
 
