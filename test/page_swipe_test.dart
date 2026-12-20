@@ -8,6 +8,9 @@ import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/_tool.dart';
+import 'package:saber/data/tools/eraser.dart';
+import 'package:saber/data/tools/highlighter.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/data/tools/select.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -114,6 +117,30 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('swiping works with every kind of tool', (tester) async {
+    await open(tester);
+    for (final tool in [
+      Pen.currentPen,
+      Highlighter.currentHighlighter,
+      Eraser(),
+      Tool.textEditing,
+    ]) {
+      // ignore: invalid_use_of_protected_member
+      editor.setState(() => editor.currentTool = tool);
+      await tester.pumpAndSettle();
+      await fromRight(tester);
+      expect(editor.pageMostInView, 1, reason: '$tool');
+      await fromLeft(tester);
+      expect(editor.pageMostInView, 0, reason: '$tool');
+    }
+    expect(
+      editor.coreInfo.pages.every((page) => page.isEmpty),
+      isTrue,
+      reason: 'nothing was drawn',
+    );
+    await close(tester);
+  });
+
   testWidgets('full page mode shows the whole of the next page', (
     tester,
   ) async {
@@ -152,15 +179,7 @@ void main() {
       () => swipe(tester, from: 0.9, by: const Offset(-350, 0), kind: .stylus),
     );
 
-    // With another tool.
-    // ignore: invalid_use_of_protected_member
-    editor.setState(() => editor.currentTool = Pen.currentPen);
-    await tester.pump();
-    await expectSamePage(() => fromRight(tester));
-
     // With finger drawing on.
-    // ignore: invalid_use_of_protected_member
-    editor.setState(() => editor.currentTool = Select.currentSelect);
     stows.editorFingerDrawing.value = true;
     await tester.pump();
     await expectSamePage(() => fromRight(tester));

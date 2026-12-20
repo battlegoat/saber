@@ -1054,11 +1054,10 @@ class EditorState extends State<Editor> {
     });
   }
 
-  /// In select mode, when fingers pan instead of drawing: a swipe from the
+  /// When fingers pan instead of drawing, with any tool: a swipe from the
   /// right goes forward a page, and one from the left goes back.
   bool onPageSwipe({required bool fromLeft}) {
-    if (currentTool is! Select ||
-        stows.editorFingerDrawing.value ||
+    if (stows.editorFingerDrawing.value ||
         currentPointerKind != PointerDeviceKind.touch) {
       return false;
     }
