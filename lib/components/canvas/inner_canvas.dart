@@ -84,11 +84,84 @@ class InnerCanvas extends StatefulWidget {
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
+  /// Whether finished strokes are drawn from a snapshot while a new
+  /// stroke is drawn (see [InkSnapshot]). Off only to compare in tests.
+  @visibleForTesting
+  static var snapshotInkWhileDrawing = true;
+
   @override
   State<InnerCanvas> createState() => _InnerCanvasState();
 }
 
 class _InnerCanvasState extends State<InnerCanvas> {
+  InkSnapshot? _inkSnapshot;
+  Object? _inkSnapshotKey;
+
+  @visibleForTesting
+  InkSnapshot? get inkSnapshot => _inkSnapshot;
+
+  @override
+  void dispose() {
+    _clearInkSnapshot();
+    super.dispose();
+  }
+
+  void _clearInkSnapshot() {
+    _inkSnapshot?.dispose();
+    _inkSnapshot = null;
+    _inkSnapshotKey = null;
+  }
+
+  /// While a stroke is being drawn on this page, the other strokes don't
+  /// change, so they are drawn once into an image and that is shown
+  /// instead. Without it every pen movement redraws every stroke on the
+  /// page, which lags on slow devices such as e-ink tablets.
+  void _updateInkSnapshot(CanvasPainter painter) {
+    if (!InnerCanvas.snapshotInkWhileDrawing || widget.currentStroke == null) {
+      _clearInkSnapshot();
+      return;
+    }
+
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    var pixelsPerUnit = widget.currentScale * dpr;
+    Rect? visibleRect;
+    final box = context.findRenderObject();
+    if (box is RenderBox && box.attached && box.hasSize) {
+      final toScreen = box.getTransformTo(null);
+      final scale = toScreen.getMaxScaleOnAxis();
+      if (scale.isFinite && scale > 0) pixelsPerUnit = scale * dpr;
+      final screenSize = MediaQuery.maybeSizeOf(context);
+      final toPage = Matrix4.tryInvert(toScreen);
+      if (screenSize != null && toPage != null) {
+        visibleRect = MatrixUtils.transformRect(
+          toPage,
+          Offset.zero & screenSize,
+        );
+      }
+    }
+
+    final key = (
+      widget.currentStroke,
+      painter.strokes.length,
+      painter.invert,
+      painter.primaryColor,
+      painter.currentSelection,
+      painter.currentScale,
+      Size(widget.width, widget.height),
+      pixelsPerUnit,
+    );
+    if (key == _inkSnapshotKey) return;
+
+    _clearInkSnapshot();
+    _inkSnapshotKey = key;
+    _inkSnapshot = InkSnapshot.capture(
+      painter: painter,
+      pageSize: Size(widget.width, widget.height),
+      visibleRect: visibleRect,
+      pixelsPerUnit: pixelsPerUnit,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -111,6 +184,23 @@ class _InnerCanvasState extends State<InnerCanvas> {
     }
 
     final page = widget.coreInfo.pages[widget.pageIndex];
+
+    _updateInkSnapshot(
+      CanvasPainter(
+        invert: invert,
+        strokes: page.strokes,
+        laserStrokes: const [],
+        currentStroke: null,
+        currentSelection: widget.currentSelection,
+        primaryColor: primaryColor,
+        page: page,
+        showPageIndicator: false,
+        pageIndex: widget.pageIndex,
+        totalPages: widget.coreInfo.pages.length,
+        currentScale: widget.currentScale,
+        defaultTextStyle: theme.textTheme.bodyMedium!,
+      ),
+    );
 
     return RepaintBoundary(
       child: CustomPaint(
@@ -149,6 +239,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           totalPages: widget.coreInfo.pages.length,
           currentScale: widget.currentScale,
           defaultTextStyle: theme.textTheme.bodyMedium!,
+          cachedInk: _inkSnapshot,
         ),
         isComplex: true,
         willChange: true,

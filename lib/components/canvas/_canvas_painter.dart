@@ -30,6 +30,7 @@ class CanvasPainter extends CustomPainter {
     required this.totalPages,
     required this.currentScale,
     required this.defaultTextStyle,
+    this.cachedInk,
   });
 
   final bool invert;
@@ -44,6 +45,12 @@ class CanvasPainter extends CustomPainter {
   final int totalPages;
   final double currentScale;
   final TextStyle defaultTextStyle;
+
+  /// A snapshot of [strokes] (all but highlighters), drawn instead of
+  /// the strokes themselves while a new stroke is being drawn, so each
+  /// pen movement doesn't redraw every stroke on the page.
+  /// See [InkSnapshot].
+  final InkSnapshot? cachedInk;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -74,7 +81,8 @@ class CanvasPainter extends CustomPainter {
         showPageIndicator != oldDelegate.showPageIndicator ||
         pageIndex != oldDelegate.pageIndex ||
         totalPages != oldDelegate.totalPages ||
-        currentScale != oldDelegate.currentScale;
+        currentScale != oldDelegate.currentScale ||
+        cachedInk != oldDelegate.cachedInk;
   }
 
   void _drawHighlighterStrokes(Canvas canvas, Rect canvasRect) {
@@ -105,6 +113,23 @@ class CanvasPainter extends CustomPainter {
   }
 
   void _drawNonHighlighterStrokes(Canvas canvas) {
+    final cachedInk = this.cachedInk;
+    if (cachedInk != null) {
+      final image = cachedInk.image;
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        cachedInk.rect,
+        Paint()..filterQuality = .medium,
+      );
+      return;
+    }
+    paintNonHighlighterStrokes(canvas);
+  }
+
+  /// Draws every stroke except highlighters, which are drawn separately
+  /// because they blend with what is under them.
+  void paintNonHighlighterStrokes(Canvas canvas) {
     late final paint = Paint();
 
     for (final stroke in strokes) {
@@ -298,4 +323,79 @@ class CanvasPainter extends CustomPainter {
     < _zoomThreshold => stroke.lowQualityPath,
     _ => stroke.highQualityPath,
   };
+}
+
+/// Finished strokes drawn once into an image, at the screen's resolution,
+/// for [CanvasPainter.cachedInk].
+class InkSnapshot {
+  new _(this.image, this.rect);
+
+  /// The snapshot.
+  final ui.Image image;
+
+  /// The part of the page that [image] covers, in page coordinates.
+  final Rect rect;
+
+  /// The longest side, and the most pixels, a snapshot may have.
+  /// Bigger pages (when zoomed in) only snapshot the part in view.
+  static const maxSide = 4096;
+  static const maxPixels = 4096 * 4096;
+
+  /// Draws the non-highlighter strokes of [painter] in [visibleRect]
+  /// (page coordinates) at [pixelsPerUnit] screen pixels per page unit.
+  ///
+  /// Returns null if there is nothing to draw.
+  static InkSnapshot? capture({
+    required CanvasPainter painter,
+    required Size pageSize,
+    required Rect? visibleRect,
+    required double pixelsPerUnit,
+  }) {
+    if (!painter.strokes.any((s) => s.toolId != .highlighter)) return null;
+    if (!pixelsPerUnit.isFinite || pixelsPerUnit <= 0) return null;
+
+    final pageRect = Offset.zero & pageSize;
+    var rect = pageRect;
+    if (!_fits(rect, pixelsPerUnit) && visibleRect != null) {
+      // Only the part in view, with a margin for small movements.
+      final inView = visibleRect.intersect(pageRect);
+      if (inView.width > 0 && inView.height > 0) {
+        rect = inView
+            .inflate(max(inView.width, inView.height) / 4)
+            .intersect(pageRect);
+      }
+    }
+
+    var scale = pixelsPerUnit;
+    if (!_fits(rect, scale)) {
+      scale = min(
+        min(maxSide / rect.width, maxSide / rect.height),
+        sqrt(maxPixels / (rect.width * rect.height)),
+      );
+    }
+    final width = (rect.width * scale).ceil();
+    final height = (rect.height * scale).ceil();
+    if (width <= 0 || height <= 0) return null;
+
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(scale)
+      ..translate(-rect.left, -rect.top);
+    painter.paintNonHighlighterStrokes(canvas);
+    final picture = recorder.endRecording();
+    final image = picture.toImageSync(width, height);
+    picture.dispose();
+
+    return InkSnapshot._(
+      image,
+      Rect.fromLTWH(rect.left, rect.top, width / scale, height / scale),
+    );
+  }
+
+  static bool _fits(Rect rect, double scale) {
+    final w = rect.width * scale, h = rect.height * scale;
+    return w <= maxSide && h <= maxSide && w * h <= maxPixels;
+  }
+
+  void dispose() => image.dispose();
 }
