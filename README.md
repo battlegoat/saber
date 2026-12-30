@@ -27,6 +27,7 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - Support for version history on Google Drive
 - Updates for faster drawing on Boox e-ink tablet, fixed some issues with Boox pen layer turning off or being missed, added pen size matching
 - Filenames starting with reserved words are permitted (CONtest etc)
+- Fixed android "scroll deceleration" momentum jumps up/down, to match android scroll speed feel
 - 
 
 
