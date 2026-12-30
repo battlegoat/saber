@@ -912,6 +912,12 @@ class Translations$settings$prefLabels$en {
 	/// en: 'Auto-disable the eraser'
 	String get disableEraserAfterUse => 'Auto-disable the eraser';
 
+	/// en: 'Boox fast ink layer'
+	String get onyxPenLayer => 'Boox fast ink layer';
+
+	/// en: 'Boox ink width'
+	String get onyxInkWidthScale => 'Boox ink width';
+
 	/// en: 'Hide the finger drawing toggle'
 	String get hideFingerDrawingToggle => 'Hide the finger drawing toggle';
 
@@ -980,6 +986,12 @@ class Translations$settings$prefDescriptions$en {
 
 	/// en: 'Automatically switches back to the pen after using the eraser'
 	String get disableEraserAfterUse => 'Automatically switches back to the pen after using the eraser';
+
+	/// en: 'Shows ink at once with Boox's own pen, until Saber redraws it in its own brush. Turn off if strokes stop showing or snap oddly'
+	String get onyxPenLayer => 'Shows ink at once with Boox\'s own pen, until Saber redraws it in its own brush. Turn off if strokes stop showing or snap oddly';
+
+	/// en: 'Makes Boox's fast ink thinner or thicker, to match the stroke Saber draws after it'
+	String get onyxInkWidthScale => 'Makes Boox\'s fast ink thinner or thicker, to match the stroke Saber draws after it';
 
 	/// en: 'Larger images will be compressed'
 	String get maxImageSize => 'Larger images will be compressed';

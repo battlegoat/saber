@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.util.Log
 import android.view.SurfaceView
 import android.view.View
 import com.onyx.android.sdk.data.note.TouchPoint
@@ -44,6 +45,13 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
     private var strokeWidth = 0.0f
     private var strokeColor = Color.BLACK
     private var strokeStyle = StrokeStyle.FountainPen
+    private var rawDrawingEnabled = true
+    private var strokeApplied = false
+
+    /** Where raw drawing is allowed, in view pixels: the pages on screen. */
+    private var limitRects: List<Rect>? = null
+    private var pendingLimitRects: List<Rect>? = null
+    private var isDrawing = false
 
     private fun updateStroke(paramsRef: Map<String, Any>?) {
         /*
@@ -95,9 +103,9 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
         } else {
             dest[2] = 1.0f
         }
-        strokeColor = Color.HSVToColor(dest)
-        strokeWidth = (paramsRef?.get("strokeWidth") as? Double ?: 3.0).toFloat()
-        strokeStyle = when (paramsRef?.get("strokeStyle") as? Int ?: 0) {
+        val newColor = Color.HSVToColor(dest)
+        val newWidth = (paramsRef?.get("strokeWidth") as? Double ?: 3.0).toFloat()
+        val newStyle = when (paramsRef?.get("strokeStyle") as? Int ?: 0) {
             0 -> StrokeStyle.FountainPen
             1 -> StrokeStyle.Pen
             2 -> StrokeStyle.Brush
@@ -107,26 +115,61 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
             else -> StrokeStyle.Pen
         }
 
-        if (strokeStyle != StrokeStyle.Disabled) {
-            touchHelper.setStrokeStyle(strokeStyleToOnyx(strokeStyle))
-            touchHelper.setStrokeWidth(strokeWidth)
-            touchHelper.setStrokeColor(strokeColor)
+        if (newStyle != StrokeStyle.Disabled) {
+            val all = !strokeApplied
+            if (all || newStyle != strokeStyle) touchHelper.setStrokeStyle(strokeStyleToOnyx(newStyle))
+            if (all || newWidth != strokeWidth) touchHelper.setStrokeWidth(newWidth)
+            if (all || newColor != strokeColor) touchHelper.setStrokeColor(newColor)
+            strokeApplied = true
         }
+        strokeColor = newColor
+        strokeWidth = newWidth
+        strokeStyle = newStyle
 
-        // I've done at least 10 test builds with different variations of banging
-        // rocks together to make this abhorrent eldritch horror to actually start
-        // behaving and it still sometimes draws if style is disabled and stuff is done
-        // fast enough. Let this be a note for future endeavoring perfectionists.
-        // This specific combination seems to work best and still sometimes fails.
-        // My wild guess is ONYX Note app is dismantling the whole overlay if eraser
-        // is selected or using some hidden APIs. Or I was banging the wrong types of rocks...
-        // TLDR I gave up here. Works good enough, certainly better than just drawing lines.
-        // BTW, doing forceRefresh() and/or setDraw(...) here breaks the overlay altogether ;(
-
-        touchHelper.setRawDrawingEnabled(strokeStyle != StrokeStyle.Disabled)
-        EpdController.invalidate(view, UpdateMode.GC)
+        // Upstream note: turning raw drawing off and on (and refreshing) is
+        // fragile, and doing it while the pen is down breaks the stroke.
+        // So it is only done when drawing is actually switched on or off,
+        // not for every change of width or colour (e.g. while zooming).
+        setRawDrawingEnabled(strokeStyle != StrokeStyle.Disabled && hasLimitRects())
     }
 
+    private fun hasLimitRects(): Boolean = limitRects?.isNotEmpty() ?: true
+
+    private fun setRawDrawingEnabled(enabled: Boolean) {
+        if (enabled == rawDrawingEnabled) return
+        rawDrawingEnabled = enabled
+        touchHelper.setRawDrawingEnabled(enabled)
+        if (!enabled) EpdController.invalidate(view, UpdateMode.GU)
+    }
+
+    /** Limits raw drawing to [rects] (the pages on screen, in view pixels). */
+    private fun setLimitRects(rects: List<Rect>) {
+        if (isDrawing) {
+            // Changing the limits mid-stroke would end the stroke.
+            pendingLimitRects = rects
+            return
+        }
+        pendingLimitRects = null
+        if (rects == limitRects) return
+        limitRects = rects
+        if (rects.isEmpty()) {
+            setRawDrawingEnabled(false)
+            return
+        }
+        // Already in screen pixels (from Dart): this view's own position
+        // is reported as 0,0 wherever Flutter shows it.
+        val location = IntArray(2)
+        view.getLocationOnScreen(location)
+        val onScreen = rects
+        Log.d("onyxsdk_pen", "limit rects (screen) $rects; view reports ${location.toList()} size ${view.width}x${view.height}")
+        touchHelper.setLimitRect(onScreen, emptyList())
+        if (strokeStyle != StrokeStyle.Disabled) {
+            // The new limits only take effect after re-enabling.
+            rawDrawingEnabled = true
+            touchHelper.setRawDrawingEnabled(false)
+            touchHelper.setRawDrawingEnabled(true)
+        }
+    }
 
     private val touchHelper: TouchHelper by lazy { TouchHelper.create(view, callback) }
 
@@ -141,7 +184,7 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
     private val currentStroke: ArrayList<TouchPoint> = ArrayList()
 
     private var refreshTimerTask: TimerTask? = null
-    private val refreshDelayMs: Long by lazy { creationParams?.get("refreshDelayMs") as? Long ?: 1000 }
+    private val refreshDelayMs: Long by lazy { (creationParams?.get("refreshDelayMs") as? Number)?.toLong() ?: 1000 }
 
     private val callback: RawInputCallback = object: RawInputCallback() {
         fun reset() {
@@ -173,13 +216,16 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
 
         override fun onBeginRawDrawing(b: Boolean, touchPoint: TouchPoint) {
             // begin of stylus data
+            isDrawing = true
             reset()
         }
 
         override fun onEndRawDrawing(b: Boolean, touchPoint: TouchPoint) {
             // end of stylus data
+            isDrawing = false
             reset()
             scheduleRefresh()
+            pendingLimitRects?.let { view.post { setLimitRects(it) } }
         }
 
         override fun onRawDrawingTouchPointMoveReceived(touchPoint: TouchPoint) {
@@ -191,12 +237,15 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
         }
 
         override fun onBeginRawErasing(b: Boolean, touchPoint: TouchPoint) {
+            isDrawing = true
             reset()
         }
 
         override fun onEndRawErasing(b: Boolean, touchPoint: TouchPoint) {
+            isDrawing = false
             reset()
             scheduleRefresh()
+            pendingLimitRects?.let { view.post { setLimitRects(it) } }
         }
 
         override fun onRawErasingTouchPointMoveReceived(touchPoint: TouchPoint) {
@@ -221,8 +270,9 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
     fun setDraw(enabled: Boolean) {
         if (enabled) {
             touchHelper.openRawDrawing()
-            touchHelper.setRawDrawingEnabled(true)
             touchHelper.setRawDrawingRenderEnabled(true)
+            // Keep it off for tools that don't use it (eraser, shape pen...)
+            touchHelper.setRawDrawingEnabled(rawDrawingEnabled)
         } else {
             touchHelper.closeRawDrawing()
         }
@@ -234,20 +284,34 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
 
     fun forceRefresh() {
         touchHelper.setRawDrawingEnabled(false)
-        EpdController.invalidate(view, UpdateMode.GC)
-        touchHelper.setRawDrawingEnabled(true)
+        // GU, not GC: swaps Boox's ink for Saber's stroke without the
+        // full-screen black flash of a GC refresh.
+        EpdController.invalidate(view, UpdateMode.GU)
+        if (rawDrawingEnabled) touchHelper.setRawDrawingEnabled(true)
     }
 
     init {
         channel.setMethodCallHandler(this)
-        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        view.addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+            if (right - left == oldRight - oldLeft && bottom - top == oldBottom - oldTop) {
+                return@addOnLayoutChangeListener
+            }
+            if (limitRects != null) {
+                // Re-apply the page limits after a resize (keyboard etc.)
+                val rects = limitRects!!
+                limitRects = null
+                setLimitRects(rects)
+                return@addOnLayoutChangeListener
+            }
             val limit = Rect()
             val exclude = emptyList<Rect>()
             view.getLocalVisibleRect(limit)
             touchHelper.setLimitRect(limit, exclude)
 
-            touchHelper.setRawDrawingEnabled(false)
-            touchHelper.setRawDrawingEnabled(true)
+            if (rawDrawingEnabled) {
+                touchHelper.setRawDrawingEnabled(false)
+                touchHelper.setRawDrawingEnabled(true)
+            }
         }
 
         paint.setStrokeWidth(strokeWidth)
@@ -255,15 +319,26 @@ internal class OnyxsdkPenArea(context: Context, messenger: BinaryMessenger, id: 
 
         touchHelper.openRawDrawing()
         touchHelper.setRawDrawingEnabled(true)
-        touchHelper.setRawDrawingRenderEnabled(false)
+        // Upstream turned rendering off here and only on in setDraw(true),
+        // which runs when the app comes back from the background: so a new
+        // layer showed no fast ink until you switched apps and back.
+        touchHelper.setRawDrawingRenderEnabled(true)
 
         drawPreview()
+
+        @Suppress("UNCHECKED_CAST")
+        updateStroke(creationParams?.filterKeys { it != null } as? Map<String, Any>)
     }
 
     override fun onMethodCall(@NonNull call: MethodCall, @NonNull result: Result) {
         if (call.method == "updateStroke") {
             val params = call.arguments<Map<String, Any>?>()
             updateStroke(params)
+            result.success(null)
+        } else if (call.method == "setLimitRects") {
+            val flat = call.arguments<List<Int>>() ?: emptyList()
+            val rects = flat.chunked(4).filter { it.size == 4 }.map { Rect(it[0], it[1], it[2], it[3]) }
+            setLimitRects(rects)
             result.success(null)
         } else if (call.method == "setDraw") {
             setDraw(call.arguments<Boolean>()!!)

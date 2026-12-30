@@ -97,6 +97,8 @@ Future<void> appRunner(List<String> args) async {
     stows.locale.waitUntilRead(),
     stows.url.waitUntilRead(),
     stows.allowInsecureConnections.waitUntilRead(),
+    stows.onyxPenLayer.waitUntilRead(),
+    stows.onyxInkWidthScale.waitUntilRead(),
     PencilShader.init(),
     OnyxSdkPenArea.init(),
   ]);

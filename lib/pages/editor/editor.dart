@@ -14,6 +14,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:keybinder/keybinder.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onyxsdk_pen/onyxsdk_pen.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
@@ -66,6 +67,7 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/home/whiteboard.dart';
 import 'package:sbn/change.dart';
 import 'package:sbn/quill_styles.dart';
+import 'package:sbn/tool_id.dart';
 import 'package:super_clipboard/super_clipboard.dart';
 
 enum _PhotoSource { camera, files }
@@ -3088,7 +3090,7 @@ class EditorState extends State<Editor> {
         _keepCaretVisible();
         return true;
       },
-      child: SizeChangedLayoutNotifier(child: canvasDetector),
+      child: SizeChangedLayoutNotifier(child: _onyxPenLayer(canvasDetector)),
     );
 
     final previousVersion = widget.previousVersion;
@@ -3549,6 +3551,93 @@ class EditorState extends State<Editor> {
           }
         }
       },
+    );
+  }
+
+  // Onyx Boox pen layer
+
+  /// Whether Boox's fast ink layer is used, over all pages at once.
+  /// (Upstream had one per page, which fought over the pen when two
+  /// pages were on screen, so ink often stopped showing at once.)
+  bool get _useOnyxPenLayer =>
+      OnyxSdkPenArea.isOnyxDevice &&
+      stows.onyxPenLayer.value &&
+      !coreInfo.readOnly;
+
+  OnyxStrokeStyle _onyxStrokeStyle(BuildContext context) {
+    // Not over dialogs, menus and other pages.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return .disabled;
+    if (coreInfo.readOnly) return .disabled;
+    return switch (currentTool.toolId) {
+      ToolId.fountainPen => .fountainPen,
+      ToolId.ballpointPen => .pen,
+      ToolId.highlighter => .marker,
+      ToolId.pencil => .pencil,
+      ToolId.select => .pen,
+      ToolId.laserPointer => .pen,
+      _ => .disabled,
+    };
+  }
+
+  Color _onyxStrokeColor() {
+    final tool = currentTool;
+    return tool is Pen ? tool.color : Colors.black;
+  }
+
+  /// Page units to logical screen pixels, from a page on screen.
+  double _pageToScreenScale() {
+    for (final page in coreInfo.pages) {
+      if (!page.isRendered) continue;
+      final box = page.renderBox;
+      if (box == null || !box.attached) continue;
+      final scale = box.getTransformTo(null).getMaxScaleOnAxis();
+      if (scale.isFinite && scale > 0) return scale;
+    }
+    return _transformationController.value.approxScale;
+  }
+
+  /// The pen's width on screen, in physical pixels, so Boox's ink is as
+  /// wide as Saber's stroke at any zoom.
+  double _onyxStrokeWidth(BuildContext context) {
+    final tool = currentTool;
+    if (tool is! Pen) return 3;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return tool.options.size *
+        _pageToScreenScale() *
+        dpr *
+        stows.onyxInkWidthScale.value;
+  }
+
+  /// The pages on screen, in [area]'s coordinates: Boox only draws there.
+  List<Rect> _onyxLimitRects(RenderBox area) {
+    final areaRect = Offset.zero & area.size;
+    final rects = <Rect>[];
+    for (final page in coreInfo.pages) {
+      if (!page.isRendered) continue;
+      final box = page.renderBox;
+      if (box == null || !box.attached || !box.hasSize) continue;
+      final rect = MatrixUtils.transformRect(
+        box.getTransformTo(area),
+        Offset.zero & box.size,
+      ).intersect(areaRect);
+      if (rect.width > 0 && rect.height > 0) rects.add(rect);
+    }
+    return rects;
+  }
+
+  Widget _onyxPenLayer(Widget child) {
+    if (!_useOnyxPenLayer) return child;
+    return ListenableBuilder(
+      listenable: _transformationController,
+      builder: (context, child) => OnyxSdkPenArea(
+        refreshDelay: const Duration(milliseconds: 600),
+        strokeStyle: _onyxStrokeStyle(context),
+        strokeColor: _onyxStrokeColor(),
+        strokeWidth: _onyxStrokeWidth(context),
+        limitRects: _onyxLimitRects,
+        child: child!,
+      ),
+      child: child,
     );
   }
 

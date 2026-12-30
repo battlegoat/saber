@@ -245,6 +245,22 @@ class Stows {
     false,
     volatile: !_isOnMainIsolate,
   );
+
+  /// Onyx Boox only: draw with Boox's own fast ink layer, which shows
+  /// strokes at once until Saber redraws them.
+  final onyxPenLayer = PlainStow(
+    'onyxPenLayer',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Onyx Boox only: scales the fast ink layer's stroke width, to match
+  /// Saber's own stroke (Onyx doesn't document how its widths compare).
+  final onyxInkWidthScale = PlainStow(
+    'onyxInkWidthScale',
+    0.75, // matched by eye on a Boox Go 7, for both pens
+    volatile: !_isOnMainIsolate,
+  );
   final hideFingerDrawingToggle = PlainStow(
     'hideFingerDrawingToggle',
     false,

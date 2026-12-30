@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -14,6 +15,7 @@ class OnyxSdkPenArea extends StatefulWidget {
     this.strokeStyle = OnyxStrokeStyle.fountainPen,
     this.strokeColor = const Color(0xFF000000),
     this.strokeWidth = 3.0,
+    this.limitRects,
     required this.child,
   });
 
@@ -25,9 +27,20 @@ class OnyxSdkPenArea extends StatefulWidget {
   final Duration refreshDelay;
   final OnyxStrokeStyle strokeStyle;
   final Color strokeColor;
+
+  /// The stroke width in physical pixels.
   final double strokeWidth;
 
+  /// Where the pen draws natively, in [area]'s logical coordinates
+  /// (sent to Onyx in screen pixels)
+  /// (e.g. the pages on screen), asked for once scrolling or zooming
+  /// settles. Null means the whole area.
+  final List<Rect> Function(RenderBox area)? limitRects;
+
   final Widget child;
+
+  /// Whether this is an Onyx device, once [init] has finished.
+  static bool get isOnyxDevice => _OnyxSdkPenAreaState._isOnyxDevice ?? false;
 
   @override
   State<OnyxSdkPenArea> createState() => _OnyxSdkPenAreaState();
@@ -84,11 +97,74 @@ class _OnyxSdkPenAreaState extends State<OnyxSdkPenArea>
   void didUpdateWidget(OnyxSdkPenArea oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    creationParams['refreshDelayMs'] = widget.refreshDelay.inMilliseconds;
-    creationParams['strokeStyle'] = widget.strokeStyle.value;
-    creationParams['strokeColor'] = widget.strokeColor.toARGB32();
-    creationParams['strokeWidth'] = widget.strokeWidth;
+    final newParams = <String, dynamic>{
+      'refreshDelayMs': widget.refreshDelay.inMilliseconds,
+      'strokeStyle': widget.strokeStyle.value,
+      'strokeColor': widget.strokeColor.toARGB32(),
+      'strokeWidth': widget.strokeWidth,
+    };
+    if (!mapEquals(newParams, _sentParams)) {
+      creationParams.addAll(newParams);
+      // Only the style switches drawing on or off, so send it at once;
+      // width changes (zooming) come in bursts, so wait for them to settle.
+      final styleChanged =
+          newParams['strokeStyle'] != _sentParams['strokeStyle'];
+      _strokeTimer?.cancel();
+      if (styleChanged) {
+        _sendStroke();
+      } else {
+        _strokeTimer = Timer(_settleDelay, _sendStroke);
+      }
+    }
+
+    _scheduleLimitRects();
+  }
+
+  static const _settleDelay = Duration(milliseconds: 150);
+  late var _sentParams = Map<String, dynamic>.of(creationParams);
+  Timer? _strokeTimer;
+  Timer? _limitTimer;
+  List<int>? _sentLimitRects;
+
+  void _sendStroke() {
+    _sentParams = Map<String, dynamic>.of(creationParams);
     channel.invokeMethod('updateStroke', creationParams).catchError((e) {});
+  }
+
+  void _scheduleLimitRects() {
+    _limitTimer?.cancel();
+    _limitTimer = Timer(_settleDelay, _sendLimitRects);
+  }
+
+  void _sendLimitRects() {
+    if (!mounted) return;
+    final box = context.findRenderObject();
+    if (widget.limitRects == null || box is! RenderBox || !box.hasSize) return;
+    // Onyx wants screen coordinates. The native view can't tell where it
+    // is on screen (Android places it at 0,0 however Flutter shows it),
+    // so they are worked out here: Flutter's view fills the screen.
+    final origin = box.localToGlobal(Offset.zero);
+    final rects = widget.limitRects!(box).map((r) => r.shift(origin));
+    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1;
+    final flat = <int>[
+      for (final rect in rects) ...[
+        (rect.left * dpr).floor(),
+        (rect.top * dpr).floor(),
+        (rect.right * dpr).ceil(),
+        (rect.bottom * dpr).ceil(),
+      ],
+    ];
+    if (listEquals(flat, _sentLimitRects)) return;
+    _sentLimitRects = flat;
+    channel.invokeMethod('setLimitRects', flat).catchError((e) {});
+  }
+
+  @override
+  void dispose() {
+    _strokeTimer?.cancel();
+    _limitTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
   }
 
   @override
@@ -118,6 +194,7 @@ class _OnyxSdkPenAreaState extends State<OnyxSdkPenArea>
           opacity: 0,
           child: AndroidView(
             viewType: viewType,
+            onPlatformViewCreated: (_) => _scheduleLimitRects(),
             creationParams: creationParams,
             creationParamsCodec: const StandardMessageCodec(),
             gestureRecognizers: <Factory<OneSequenceGestureRecognizer>>{

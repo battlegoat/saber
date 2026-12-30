@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:onyxsdk_pen/onyxsdk_pen.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
 import 'package:saber/components/settings/google_drive_profile.dart';
@@ -628,6 +629,27 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 SettingsSubtitle(subtitle: t.settings.prefCategories.advanced),
                 if (isSentryAvailable) const SettingsSentryConsent(),
+                if (OnyxSdkPenArea.isOnyxDevice) ...[
+                  SettingsSwitch(
+                    title: t.settings.prefLabels.onyxPenLayer,
+                    subtitle: t.settings.prefDescriptions.onyxPenLayer,
+                    icon: Icons.draw,
+                    pref: stows.onyxPenLayer,
+                  ),
+                  SettingsSelection(
+                    title: t.settings.prefLabels.onyxInkWidthScale,
+                    subtitle: t.settings.prefDescriptions.onyxInkWidthScale,
+                    icon: Icons.line_weight,
+                    pref: stows.onyxInkWidthScale,
+                    options: const <ToggleButtonsOption<double>>[
+                      ToggleButtonsOption(0.5, Text('50%')),
+                      ToggleButtonsOption(0.75, Text('75%')),
+                      ToggleButtonsOption(1, Text('100%')),
+                      ToggleButtonsOption(1.5, Text('150%')),
+                      ToggleButtonsOption(2, Text('200%')),
+                    ],
+                  ),
+                ],
                 if (Platform.isAndroid)
                   SettingsDirectorySelector(
                     title: t.settings.prefLabels.customDataDir,

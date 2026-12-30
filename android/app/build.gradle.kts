@@ -52,6 +52,13 @@ android {
         debug {
             signingConfig = signingConfigs.getByName("release")
         }
+        // Same key as release, so a profiling build installs over the
+        // release build instead of needing an uninstall (which deletes
+        // the app's notes on the device).
+        maybeCreate("profile").apply {
+            initWith(getByName("debug"))
+            signingConfig = signingConfigs.getByName("release")
+        }
     }
 
     packaging {
