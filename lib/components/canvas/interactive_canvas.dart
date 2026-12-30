@@ -906,24 +906,29 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
           translationVector.x,
           translationVector.y,
         );
-        final FrictionSimulation frictionSimulationX = FrictionSimulation(
-          widget.interactionEndFrictionCoefficient,
-          translation.dx,
-          details.velocity.pixelsPerSecond.dx,
+        // Android's fling curve (as in Google's apps), not linear friction:
+        // slow, gentle releases barely glide, while fast flicks go far.
+        final simulationX = ClampingScrollSimulation(
+          position: translation.dx,
+          velocity: details.velocity.pixelsPerSecond.dx,
         );
-        final FrictionSimulation frictionSimulationY = FrictionSimulation(
-          widget.interactionEndFrictionCoefficient,
-          translation.dy,
-          details.velocity.pixelsPerSecond.dy,
+        final simulationY = ClampingScrollSimulation(
+          position: translation.dy,
+          velocity: details.velocity.pixelsPerSecond.dy,
         );
-        final double tFinal = _getFinalTime(
-          details.velocity.pixelsPerSecond.distance,
-          widget.interactionEndFrictionCoefficient,
+        final tFinal = math.max(
+          _flingDuration(simulationX),
+          _flingDuration(simulationY),
         );
-        _animation = Tween<Offset>(
-          begin: translation,
-          end: Offset(frictionSimulationX.finalX, frictionSimulationY.finalX),
-        ).chain(CurveTween(curve: Curves.decelerate)).animate(_controller);
+        if (tFinal <= 0) {
+          _currentAxis = null;
+          return;
+        }
+        _animation = _FlingTween(
+          simulationX,
+          simulationY,
+          tFinal,
+        ).animate(_controller);
         _controller.duration = Duration(milliseconds: (tFinal * 1000).round());
         _animation!.addListener(_handleInertiaAnimation);
         _controller.forward();
@@ -1314,4 +1319,26 @@ Axis? _getPanAxis(Offset point1, Offset point2) {
   final double x = point2.dx - point1.dx;
   final double y = point2.dy - point1.dy;
   return x.abs() > y.abs() ? .horizontal : .vertical;
+}
+
+/// How long [simulation] runs, in seconds (at most 10).
+double _flingDuration(Simulation simulation) {
+  const step = 1 / 120;
+  var t = 0.0;
+  while (t < 10 && !simulation.isDone(t)) {
+    t += step;
+  }
+  return t;
+}
+
+/// Follows two fling simulations along x and y, over [duration] seconds,
+/// as the animation runs from 0 to 1.
+class _FlingTween extends Animatable<Offset> {
+  new(this.x, this.y, this.duration);
+
+  final Simulation x, y;
+  final double duration;
+
+  @override
+  Offset transform(double t) => Offset(x.x(t * duration), y.x(t * duration));
 }
