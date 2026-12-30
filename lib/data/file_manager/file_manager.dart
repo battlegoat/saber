@@ -55,7 +55,9 @@ class FileManager {
     (
       t.home.renameNote.noteNameReserved,
       RegExp(
-        r'^((con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?)|\.+$',
+        // Both alternatives anchored: before, `$` only applied to `\.+`,
+        // so any name *starting* with con, aux, com1... was refused.
+        r'^(?:(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?|\.+)$',
         caseSensitive: false,
       ),
     ),
