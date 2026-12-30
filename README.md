@@ -25,7 +25,8 @@ Make no mistake, Adil did all the heavy lifting here.  I have been looking for t
 - Zoom/pan menu moved to top bar, full width and full page modes added
 - Gesture drags for next page/previous page added
 - Support for version history on Google Drive
-- Updates for faster drawing on Boox e-ink tablet
+- Updates for faster drawing on Boox e-ink tablet, fixed some issues with Boox pen layer turning off or being missed, added pen size matching
+- Filenames starting with reserved words are permitted (CONtest etc)
 - 
 
 
