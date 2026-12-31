@@ -364,6 +364,8 @@ editor:
     toggleColors: Toggle colors (Ctrl C)
     select: Select
     toggleEraser: Toggle eraser (Ctrl E)
+    eraser: Eraser
+    drawingTools: Drawing tools
     photo: Images
     pastePhoto: Paste image (Ctrl V)
     noPhotoToPaste: There's no picture on the clipboard

@@ -1408,6 +1408,12 @@ class Translations$editor$toolbar$en {
 	/// en: 'Toggle eraser (Ctrl E)'
 	String get toggleEraser => 'Toggle eraser (Ctrl E)';
 
+	/// en: 'Eraser'
+	String get eraser => 'Eraser';
+
+	/// en: 'Drawing tools'
+	String get drawingTools => 'Drawing tools';
+
 	/// en: 'Images'
 	String get photo => 'Images';
 

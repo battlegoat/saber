@@ -3567,6 +3567,8 @@ class EditorState extends State<Editor> {
   OnyxStrokeStyle _onyxStrokeStyle(BuildContext context) {
     // Not over dialogs, menus and other pages.
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return .disabled;
+    // Nor over the toolbar's list of drawing tools.
+    if (Toolbar.drawingToolsOpen.value) return .disabled;
     if (coreInfo.readOnly) return .disabled;
     return switch (currentTool.toolId) {
       ToolId.fountainPen => .fountainPen,
@@ -3628,7 +3630,10 @@ class EditorState extends State<Editor> {
   Widget _onyxPenLayer(Widget child) {
     if (!_useOnyxPenLayer) return child;
     return ListenableBuilder(
-      listenable: _transformationController,
+      listenable: Listenable.merge([
+        _transformationController,
+        Toolbar.drawingToolsOpen,
+      ]),
       builder: (context, child) => OnyxSdkPenArea(
         refreshDelay: const Duration(milliseconds: 600),
         strokeStyle: _onyxStrokeStyle(context),
