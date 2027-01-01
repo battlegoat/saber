@@ -918,6 +918,9 @@ class Translations$settings$prefLabels$en {
 	/// en: 'Boox ink width'
 	String get onyxInkWidthScale => 'Boox ink width';
 
+	/// en: 'Page buttons turn pages'
+	String get onyxPageButtons => 'Page buttons turn pages';
+
 	/// en: 'Hide the finger drawing toggle'
 	String get hideFingerDrawingToggle => 'Hide the finger drawing toggle';
 
@@ -992,6 +995,9 @@ class Translations$settings$prefDescriptions$en {
 
 	/// en: 'Makes Boox's fast ink thinner or thicker, to match the stroke Saber draws after it'
 	String get onyxInkWidthScale => 'Makes Boox\'s fast ink thinner or thicker, to match the stroke Saber draws after it';
+
+	/// en: 'In a note, the Boox's page buttons (and volume keys) go to the next or previous page instead of changing the volume'
+	String get onyxPageButtons => 'In a note, the Boox\'s page buttons (and volume keys) go to the next or previous page instead of changing the volume';
 
 	/// en: 'Larger images will be compressed'
 	String get maxImageSize => 'Larger images will be compressed';

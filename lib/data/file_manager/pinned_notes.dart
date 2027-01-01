@@ -1,7 +1,9 @@
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/sync/pinned_notes_sync.dart';
 import 'package:saber/pages/editor/editor.dart';
 
-/// Notes pinned to the top of Recent notes, on this device.
+/// Notes pinned to the top of Recent notes, shared with other devices
+/// through sync ([PinnedNotesSync]).
 ///
 /// Paths are kept without their extension, newest pin first.
 abstract class PinnedNotes {
@@ -9,8 +11,10 @@ abstract class PinnedNotes {
 
   static bool isPinned(String notePath) => all.contains(notePath);
 
-  static void pin(Iterable<String> notePaths) =>
-      stows.pinnedNotes.value = {...notePaths, ...all}.toList();
+  static void pin(Iterable<String> notePaths) {
+    stows.pinnedNotes.value = {...notePaths, ...all}.toList();
+    PinnedNotesSync.recordChange(pinned: notePaths);
+  }
 
   static void unpin(Iterable<String> notePaths) {
     final paths = notePaths.toSet();
@@ -19,6 +23,7 @@ abstract class PinnedNotes {
       for (final path in all)
         if (!paths.contains(path)) path,
     ];
+    PinnedNotesSync.recordChange(unpinned: paths);
   }
 
   /// Keeps a note pinned when its file is renamed or moved.
@@ -29,6 +34,7 @@ abstract class PinnedNotes {
         .map((path) => path == from ? to : path)
         .toSet()
         .toList();
+    PinnedNotesSync.recordChange(pinned: [to], unpinned: [from]);
   }
 
   /// Unpins a note whose file was deleted.

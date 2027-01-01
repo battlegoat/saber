@@ -99,6 +99,9 @@ Future<void> appRunner(List<String> args) async {
     stows.allowInsecureConnections.waitUntilRead(),
     stows.onyxPenLayer.waitUntilRead(),
     stows.onyxInkWidthScale.waitUntilRead(),
+    stows.onyxPageButtons.waitUntilRead(),
+    stows.pinnedNotes.waitUntilRead(),
+    stows.pinnedNotesChanges.waitUntilRead(),
     PencilShader.init(),
     OnyxSdkPenArea.init(),
   ]);

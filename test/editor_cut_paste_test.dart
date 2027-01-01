@@ -14,6 +14,7 @@ import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/canvas_text_box.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/data/editor/page_clipboard.dart';
 import 'package:saber/data/editor/text_box.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -226,6 +227,83 @@ void main() {
     expect(pasted.id, isNot(image.id), reason: 'a pasted copy gets a new id');
 
     await unmountEditor(tester, editor);
+  });
+
+  testGoldens('Editor: cut in one note, paste into another', (tester) async {
+    ItemClipboard.clear();
+    final imageBytes = await tester.runAsync(
+      () => File('assets/icon/icon.png').readAsBytes(),
+    );
+
+    // Note 1: a text box and a picture, both selected with the lasso.
+    var editor = await pumpEditor(tester);
+    final textBox = addTextBox(
+      editor,
+      'Moving notes',
+      const Rect.fromLTWH(100, 100, 300, 40),
+    );
+    final image = PngEditorImage(
+      id: editor.coreInfo.nextImageId++,
+      extension: '.png',
+      imageProvider: MemoryImage(imageBytes!),
+      pageIndex: 0,
+      pageSize: editor.coreInfo.pages.first.size,
+      onMoveImage: editor.onMoveImage,
+      onDeleteImage: editor.onDeleteImage,
+      onMiscChange: null,
+      assetCache: editor.coreInfo.assetCache,
+      dstRect: const Rect.fromLTWH(100, 200, 200, 200),
+      newImage: false,
+    );
+    // ignore: invalid_use_of_protected_member
+    editor.setState(() {
+      editor.coreInfo.pages.first.images.add(image);
+      Select.currentSelect
+        ..doneSelecting = true
+        ..selectResult = SelectResult(
+          pageIndex: 0,
+          strokes: const [],
+          images: [image],
+          textBoxes: [textBox],
+          path: Path(),
+          pageIndexStart: null,
+        );
+    });
+    // A new note starts with its title being typed; using the page
+    // (here the lasso) ends that.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.runAsync(editor.cut);
+    await tester.pump();
+    expect(editor.coreInfo.pages.first.textBoxes, isEmpty);
+    expect(editor.coreInfo.pages.first.images, isEmpty);
+    await unmountEditor(tester, editor);
+
+    // Note 2, a new one: Ctrl+V pastes both, with the picture's bytes.
+    editor = await pumpEditor(tester);
+    // ignore: invalid_use_of_protected_member
+    editor.setState(() => editor.currentTool = Select.currentSelect);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    await tester.runAsync(editor.paste);
+    await tester.pump();
+    final page = editor.coreInfo.pages.first;
+    expect(page.textBoxes, hasLength(1));
+    expect(
+      page.textBoxes.single.quill.controller.document.toPlainText(),
+      'Moving notes\n',
+    );
+    expect(page.images, hasLength(1));
+    final pasted = page.images.single;
+    expect(pasted.dstRect.size, const Size(200, 200));
+    expect(pasted.onDeleteImage, isNotNull);
+    // It saves with note 2, with the picture's bytes.
+    final assets = OrderedAssetCache();
+    page.toJson(assets);
+    expect(assets.length, 1);
+    expect(await tester.runAsync(() => assets.getBytes(0)), imageBytes);
+    await unmountEditor(tester, editor);
+    ItemClipboard.clear();
   });
 
   testGoldens('A pasted picture near the page edge is kept on the page', (

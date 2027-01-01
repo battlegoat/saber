@@ -157,6 +157,7 @@ settings:
     disableEraserAfterUse: Auto-disable the eraser
     onyxPenLayer: Boox fast ink layer
     onyxInkWidthScale: Boox ink width
+    onyxPageButtons: Page buttons turn pages
     hideFingerDrawingToggle: Hide the finger drawing toggle
     autoDisableFingerDrawingWhenStylusDetected: Auto-disable finger drawing
     editorPromptRename: Prompt you to rename new notes
@@ -180,6 +181,7 @@ settings:
     disableEraserAfterUse: Automatically switches back to the pen after using the eraser
     onyxPenLayer: Shows ink at once with Boox's own pen, until Saber redraws it in its own brush. Turn off if strokes stop showing or snap oddly
     onyxInkWidthScale: Makes Boox's fast ink thinner or thicker, to match the stroke Saber draws after it
+    onyxPageButtons: In a note, the Boox's page buttons (and volume keys) go to the next or previous page instead of changing the volume
     maxImageSize: Larger images will be compressed
     hideFingerDrawing:
       shown: Prevents accidental toggling

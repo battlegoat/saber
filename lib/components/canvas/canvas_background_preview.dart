@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:onyxsdk_pen/onyxsdk_pen.dart';
 import 'package:saber/components/canvas/_canvas_background_painter.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
@@ -73,6 +74,7 @@ class CanvasBackgroundPreview extends StatelessWidget {
                 size: canvasSize,
                 painter: CanvasBackgroundPainter(
                   invert: invert,
+                  eink: OnyxSdkPenArea.isOnyxDevice,
                   backgroundColor: () {
                     if (backgroundImage != null) {
                       return Colors.white;

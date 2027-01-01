@@ -1,7 +1,11 @@
 import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart' show Size;
 import 'package:saber/components/canvas/_asset_cache.dart';
+import 'package:saber/components/canvas/_stroke.dart';
+import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/editor/text_box.dart';
 
 /// A page cut from a notebook, with its own copy of its pictures and PDF,
 /// so it can be pasted into any notebook (even after the one it came from
@@ -54,5 +58,71 @@ abstract class PageClipboard {
     }
     page.backgroundImage?.id = coreInfo.nextImageId++;
     return page;
+  }
+}
+
+/// Strokes, pictures and text boxes cut from a page (with Ctrl+X or the
+/// toolbar), for pasting into this or another note while Saber is open.
+/// Like [PageClipboard], they're kept as saved, with their own copy of
+/// their pictures, so the note they came from can close or save without
+/// them.
+abstract class ItemClipboard {
+  /// The cut items as a page holding only them ([EditorPage.toJson]),
+  /// and their pictures' bytes.
+  static ClippedPage? _clipped;
+
+  static bool get hasItems => _clipped != null;
+
+  /// The text the cut put on the system clipboard, to tell whether
+  /// something else has been copied since; null if it couldn't.
+  static String? clipboardText;
+
+  /// Keeps copies of the items. The json is made now; the pictures' bytes
+  /// are read after, so call this before removing them from their page.
+  static Future<void> cut({
+    required Size pageSize,
+    required List<Stroke> strokes,
+    required List<EditorImage> images,
+    required List<EditorTextBox> textBoxes,
+  }) async {
+    final assets = OrderedAssetCache();
+    final json = EditorPage(
+      size: pageSize,
+      strokes: strokes,
+      images: images,
+      textBoxes: textBoxes,
+    ).toJson(assets);
+    clipboardText = null;
+    _clipped = null;
+    final bytes = <Uint8List>[
+      for (var i = 0; i < assets.length; ++i)
+        Uint8List.fromList(await assets.getBytes(i)),
+    ];
+    _clipped = ClippedPage(json, bytes);
+  }
+
+  /// New copies of the cut items for [coreInfo], on a page of their own
+  /// (the clipboard keeps them, to paste again), or null if none.
+  static EditorPage? paste(EditorCoreInfo coreInfo) {
+    final clip = _clipped;
+    if (clip == null) return null;
+    final page = EditorPage.fromJson(
+      clip.json,
+      inlineAssets: clip.assets,
+      readOnly: false,
+      fileVersion: EditorCoreInfo.sbnVersion,
+      sbnPath: coreInfo.filePath,
+      assetCache: coreInfo.assetCache,
+    );
+    for (final image in page.images) {
+      image.id = coreInfo.nextImageId++;
+    }
+    return page;
+  }
+
+  @visibleForTesting
+  static void clear() {
+    _clipped = null;
+    clipboardText = null;
   }
 }

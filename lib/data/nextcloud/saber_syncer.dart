@@ -13,6 +13,7 @@ import 'package:saber/data/nextcloud/nextcloud_client_extension.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/sync/google_drive_store.dart';
 import 'package:saber/data/sync/inbox_importer.dart';
+import 'package:saber/data/sync/pinned_notes_sync.dart';
 import 'package:saber/data/sync/remote_store.dart';
 import 'package:saber/data/sync/sync_versions.dart';
 import 'package:saber/data/sync/webdav_store.dart';
@@ -78,6 +79,9 @@ class const SaberSyncInterface()
         log.warning('Failed to check the email inbox: $e', e, st);
       }
     }
+
+    // Pins made on other devices, and this one's, shared.
+    await PinnedNotesSync.sync();
 
     remoteFiles = await findRemoteFiles();
     if (remoteFiles.isEmpty) return const [];
@@ -771,7 +775,10 @@ class const SaberSyncInterface()
 
   /// List of files to ignore on the server.
   /// Prefixed with a slash so we can use [filePath.endsWith]
-  static const _ignoredFiles = <String>['/Readme.md'];
+  static const _ignoredFiles = <String>[
+    '/Readme.md',
+    '/${PinnedNotesSync.fileName}',
+  ];
 }
 
 class SaberSyncFile extends AbstractSyncFile<File, RemoteFile> {

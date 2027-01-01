@@ -1,6 +1,7 @@
 import 'package:defer_pointer/defer_pointer.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:one_dollar_unistroke_recognizer/one_dollar_unistroke_recognizer.dart';
+import 'package:onyxsdk_pen/onyxsdk_pen.dart';
 import 'package:saber/components/canvas/_canvas_background_painter.dart';
 import 'package:saber/components/canvas/_canvas_painter.dart';
 import 'package:saber/components/canvas/_stroke.dart';
@@ -206,6 +207,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
       child: CustomPaint(
         painter: CanvasBackgroundPainter(
           invert: invert,
+          eink: OnyxSdkPenArea.isOnyxDevice,
           backgroundColor: () {
             if (page.backgroundImage != null) {
               return Colors.white;

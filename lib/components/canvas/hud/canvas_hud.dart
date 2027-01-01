@@ -10,10 +10,16 @@ class CanvasHud extends HookWidget {
     super.key,
     required this.transformationController,
     required this.resetZoom,
+    this.currentPage,
+    this.pageCount = 0,
   });
 
   final TransformationController transformationController;
   final VoidCallback? resetZoom;
+
+  /// The page mostly in view (from 0), for the page number above the zoom.
+  final int Function()? currentPage;
+  final int pageCount;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +60,10 @@ class CanvasHud extends HookWidget {
                 builder: (context, _) => CanvasZoomIndicator(
                   scale: transformationController.value.approxScale,
                   resetZoom: resetZoom,
+                  page: currentPage != null && pageCount > 0
+                      ? currentPage!().clamp(0, pageCount - 1) + 1
+                      : null,
+                  pageCount: pageCount,
                 ),
               ),
             ),

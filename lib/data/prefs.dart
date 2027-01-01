@@ -256,6 +256,14 @@ class Stows {
 
   /// Onyx Boox only: scales the fast ink layer's stroke width, to match
   /// Saber's own stroke (Onyx doesn't document how its widths compare).
+  /// Whether a Boox's page buttons (which it sends as volume keys) turn
+  /// pages in the editor instead of changing the volume.
+  final onyxPageButtons = PlainStow(
+    'onyxPageButtons',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
   final onyxInkWidthScale = PlainStow(
     'onyxInkWidthScale',
     0.75, // matched by eye on a Boox Go 7, for both pens
@@ -419,6 +427,13 @@ class Stows {
   final pinnedNotes = PlainStow(
     'pinnedNotes',
     <String>[],
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Each pin and unpin, and when, as JSON; see PinnedNotesSync.
+  final pinnedNotesChanges = PlainStow(
+    'pinnedNotesChanges',
+    '',
     volatile: !_isOnMainIsolate,
   );
 

@@ -474,6 +474,17 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   /// Scrolls to the page at [pageIndex]. After [zoomToPage], it's also shown
   /// in full. Otherwise its top goes to the top of the screen, at the same
   /// zoom level.
+  /// Scrolls to the very top of the note, keeping the zoom.
+  void showTop() {
+    final transformation = widget._transformationController.value;
+    final scale = transformation.approxScale;
+    widget._transformationController.value = Matrix4.translationValues(
+      transformation.getTranslation().x,
+      0,
+      0,
+    )..scaleByDouble(scale, scale, scale, 1);
+  }
+
   void showPage(int pageIndex) {
     if (pageIndex < 0 || pageIndex >= widget.pages.length) return;
     final transformation = widget._transformationController.value;
@@ -493,6 +504,17 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       -topOfPage * scale,
       0,
     )..scaleByDouble(scale, scale, scale, 1);
+  }
+
+  /// The page at the middle of the screen (from 0), as scrolled now.
+  int _pageAtMiddle() {
+    final transform = widget._transformationController.value;
+    final middle = containerBounds.maxHeight / 2;
+    return CanvasGestureDetector.getPageIndex(
+      scrollY: (middle - transform.getTranslation().y) / transform.approxScale,
+      pages: widget.pages,
+      screenWidth: MediaQuery.sizeOf(context).width,
+    );
   }
 
   /// Detects a swipe from a side of the screen towards its middle.
@@ -647,6 +669,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
           child: CanvasHud(
             transformationController: widget._transformationController,
             resetZoom: zoomLockedValue != null ? null : resetZoom,
+            currentPage: _pageAtMiddle,
+            pageCount: widget.pages.length,
           ),
         ),
       ],

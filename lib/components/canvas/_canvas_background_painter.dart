@@ -6,6 +6,7 @@ import 'package:sbn/canvas_background_pattern.dart';
 class CanvasBackgroundPainter extends CustomPainter {
   const new({
     required this.invert,
+    this.eink = false,
     required this.backgroundColor,
     this.backgroundPattern = .none,
     required this.lineHeight,
@@ -16,6 +17,11 @@ class CanvasBackgroundPainter extends CustomPainter {
   });
 
   final bool invert;
+
+  /// Draws the pattern in solid black (white when inverted) without
+  /// anti-aliasing, with lines as hairlines. E-ink's fast pen refresh only handles black and white,
+  /// so fast ink crossing grey lines doesn't come out black.
+  final bool eink;
   final Color backgroundColor;
 
   /// The pattern to use for the background. See [CanvasBackgroundPatterns].
@@ -49,15 +55,22 @@ class CanvasBackgroundPainter extends CustomPainter {
       size: size,
       lineHeight: lineHeight,
     )) {
-      if (element.secondaryColor) {
+      if (eink) {
+        paint.color = invert ? Colors.white : Colors.black;
+        paint.isAntiAlias = false;
+      } else if (element.secondaryColor) {
         paint.color = secondaryColor.withValues(alpha: preview ? 0.5 : 0.2);
       } else {
         paint.color = primaryColor.withValues(alpha: preview ? 0.5 : 0.2);
       }
 
       if (element.isLine) {
+        // On e-ink, solid black lines at full width look heavy:
+        // a hairline (one screen pixel, at any zoom) instead.
+        paint.strokeWidth = eink ? 0 : lineThickness.toDouble();
         canvas.drawLine(element.start, element.end, paint);
       } else {
+        paint.strokeWidth = lineThickness.toDouble();
         canvas.drawCircle(element.start, paint.strokeWidth * 4 / 3, paint);
       }
     }
@@ -71,6 +84,7 @@ class CanvasBackgroundPainter extends CustomPainter {
   bool shouldRepaint(CanvasBackgroundPainter oldDelegate) =>
       kDebugMode ||
       oldDelegate.invert != invert ||
+      oldDelegate.eink != eink ||
       oldDelegate.backgroundColor != backgroundColor ||
       oldDelegate.backgroundPattern != backgroundPattern ||
       oldDelegate.lineHeight != lineHeight ||

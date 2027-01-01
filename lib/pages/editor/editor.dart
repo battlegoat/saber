@@ -53,6 +53,7 @@ import 'package:saber/data/ocr/handwriting_reader.dart';
 import 'package:saber/data/ocr/ocr_cache.dart';
 import 'package:saber/data/ocr/ocr_service.dart';
 import 'package:saber/data/ocr/page_ocr.dart';
+import 'package:saber/data/page_buttons.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/sync/note_versions.dart';
 import 'package:saber/data/tools/_tool.dart';
@@ -257,6 +258,9 @@ class EditorState extends State<Editor> {
     _assignKeybindings();
 
     super.initState();
+    HardwareKeyboard.instance.addHandler(_onPageButton);
+    stows.onyxPageButtons.addListener(_listenToPageButtons);
+    _listenToPageButtons();
   }
 
   void _initAsync() async {
@@ -1078,6 +1082,43 @@ class EditorState extends State<Editor> {
     if (pageIndex < 0 || pageIndex >= coreInfo.pages.length) return false;
     _canvasGestureDetectorKey.currentState?.showPage(pageIndex);
     return true;
+  }
+
+  bool get _usePageButtons =>
+      OnyxSdkPenArea.isOnyxDevice && stows.onyxPageButtons.value;
+
+  /// Catches a Boox's page buttons (see [PageButtons]) while the setting
+  /// is on, so they turn pages instead of changing the volume.
+  void _listenToPageButtons() =>
+      PageButtons.listen(_usePageButtons ? _turnPageWithButton : null);
+
+  /// Down goes forward a page and up goes back; not over dialogs, menus
+  /// and other pages.
+  void _turnPageWithButton(bool forward) {
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final pageIndex = pageMostInView + (forward ? 1 : -1);
+    final canvas = _canvasGestureDetectorKey.currentState;
+    // Back from the first page: to its top, if not there already.
+    if (pageIndex < 0) return canvas?.showTop();
+    if (pageIndex >= coreInfo.pages.length) return;
+    canvas?.showPage(pageIndex);
+  }
+
+  /// The same buttons when they reach Flutter as keys (the native hook in
+  /// [PageButtons] usually takes them first).
+  bool _onPageButton(KeyEvent event) {
+    if (!_usePageButtons) return false;
+    final forward = switch (event.logicalKey) {
+      LogicalKeyboardKey.audioVolumeDown || LogicalKeyboardKey.pageDown => true,
+      LogicalKeyboardKey.audioVolumeUp || LogicalKeyboardKey.pageUp => false,
+      _ => null,
+    };
+    if (forward == null) return false;
+    if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (event is KeyDownEvent || event is KeyRepeatEvent) {
+      _turnPageWithButton(forward);
+    }
+    return true; // also at the first and last page: no volume change
   }
 
   void updatePointerData(PointerDeviceKind kind, double? pressure) {
@@ -2580,13 +2621,12 @@ class EditorState extends State<Editor> {
       log.warning('Failed to read the clipboard', e, st);
     }
 
-    // Something cut with Ctrl+X, if nothing else was copied since
-    // (or there's no clipboard to check).
-    final cut = _cutItems;
-    if (cut != null &&
+    // Something cut with Ctrl+X, in this or another note, if nothing
+    // else was copied since (or there's no clipboard to check).
+    if (ItemClipboard.hasItems &&
         !editingText &&
         (reader == null || await _clipboardStillHoldsCut(reader))) {
-      _pasteCutItems(cut);
+      _pasteCutItems();
       return;
     }
 
@@ -2614,19 +2654,11 @@ class EditorState extends State<Editor> {
     await _pickPhotos(photoInfos, at: _lastPageTapOnScreen());
   }
 
-  /// What Ctrl+X last cut, for Ctrl+V to paste (as a copy, so it can be
-  /// pasted more than once).
-  _SelectedItems? _cutItems;
-
-  /// The text put on the system clipboard by the last cut, to tell
-  /// whether something else has been copied since.
-  String? _cutClipboardText;
-
   static String _normalizeClipboardText(String text) =>
       text.replaceAll('\r\n', '\n').trim();
 
   Future<bool> _clipboardStillHoldsCut(ClipboardReader reader) async {
-    final expected = _cutClipboardText;
+    final expected = ItemClipboard.clipboardText;
     if (expected == null) return true; // the clipboard couldn't be written
     try {
       if (!reader.canProvide(Formats.plainText)) return false;
@@ -2820,8 +2852,15 @@ class EditorState extends State<Editor> {
     if (coreInfo.readOnly || _isTypingText()) return;
     final items = _selectedItems();
     if (items == null) return;
+    // Kept app-wide, so they can be pasted into another note too.
+    final clipped = ItemClipboard.cut(
+      pageSize: coreInfo.pages[items.pageIndex].size,
+      strokes: items.strokes,
+      images: items.images,
+      textBoxes: items.textBoxes,
+    );
     _removeItems(items);
-    _cutItems = items;
+    await clipped;
 
     // Put the cut text (or a placeholder) on the system clipboard, both so
     // it can be pasted into other apps and so a later copy elsewhere
@@ -2833,39 +2872,48 @@ class EditorState extends State<Editor> {
       texts.isEmpty ? '[Saber: cut items]' : texts.join('\n\n'),
     );
     final clipboard = SystemClipboard.instance;
-    _cutClipboardText = null;
     if (clipboard == null) return;
     try {
       await clipboard.write([DataWriterItem()..add(Formats.plainText(text))]);
-      _cutClipboardText = text;
+      ItemClipboard.clipboardText = text;
     } catch (e, st) {
       log.warning('Failed to write the cut text to the clipboard', e, st);
     }
   }
 
-  /// Pastes copies of [cut] where the page was last tapped
-  /// (or in their old spot on the current page).
-  void _pasteCutItems(_SelectedItems cut) {
+  /// Pastes copies of the cut items ([ItemClipboard]) where the page was
+  /// last tapped (or in their old spot on the current page).
+  void _pasteCutItems() {
+    final clipped = ItemClipboard.paste(coreInfo);
+    if (clipped == null) return;
+    final cut = _SelectedItems(
+      pageIndex: 0,
+      strokes: clipped.strokes,
+      images: clipped.images,
+      textBoxes: clipped.textBoxes,
+    );
     final at = _lastPageTapOnScreen();
     final pageIndex = at?.pageIndex ?? currentPageIndex;
     final offset = at == null ? Offset.zero : at.position - cut.bounds.topLeft;
 
     final strokes = [
       for (final stroke in cut.strokes)
-        stroke.copy()
+        stroke
           ..pageIndex = pageIndex
           ..shift(offset),
     ];
     final images = [
       for (final image in cut.images)
-        image.copy()
-          ..id = coreInfo.nextImageId++
+        image
           ..pageIndex = pageIndex
-          ..dstRect = image.dstRect.shift(offset),
+          ..dstRect = image.dstRect.shift(offset)
+          ..onMoveImage = onMoveImage
+          ..onDeleteImage = onDeleteImage
+          ..onMiscChange = autosaveAfterDelay,
     ];
     final textBoxes = [
       for (final textBox in cut.textBoxes)
-        textBox.copy()
+        textBox
           ..pageIndex = pageIndex
           ..shift(offset),
     ];
@@ -3907,6 +3955,9 @@ class EditorState extends State<Editor> {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onPageButton);
+    stows.onyxPageButtons.removeListener(_listenToPageButtons);
+    PageButtons.listen(null);
     unawaited(_cleanUpAsync());
 
     DynamicMaterialApp.removeFullscreenListener(_setState);

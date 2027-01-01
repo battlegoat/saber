@@ -42,6 +42,11 @@ class OnyxSdkPenArea extends StatefulWidget {
   /// Whether this is an Onyx device, once [init] has finished.
   static bool get isOnyxDevice => _OnyxSdkPenAreaState._isOnyxDevice ?? false;
 
+  /// Pretends to be on (or off) an Onyx device, for tests.
+  @visibleForTesting
+  static set debugIsOnyxDevice(bool value) =>
+      _OnyxSdkPenAreaState._isOnyxDevice = value;
+
   @override
   State<OnyxSdkPenArea> createState() => _OnyxSdkPenAreaState();
 

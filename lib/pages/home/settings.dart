@@ -649,6 +649,12 @@ class _SettingsPageState extends State<SettingsPage> {
                       ToggleButtonsOption(2, Text('200%')),
                     ],
                   ),
+                  SettingsSwitch(
+                    title: t.settings.prefLabels.onyxPageButtons,
+                    subtitle: t.settings.prefDescriptions.onyxPageButtons,
+                    icon: Icons.import_contacts,
+                    pref: stows.onyxPageButtons,
+                  ),
                 ],
                 if (Platform.isAndroid)
                   SettingsDirectorySelector(
